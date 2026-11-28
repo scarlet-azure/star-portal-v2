@@ -1,0 +1,5 @@
+○ jci-kpis.service - JCI Indonesia KPIs FastAPI (Gunicorn)
+     Loaded: [0;1;31mbad-setting[0m (Reason: Unit jci-kpis.service has a bad unit file setting.)
+     Active: inactive (dead)
+
+Nov 14 18:40:16 server1suryaabadiprintingcom systemd[1]: [0;1;31m[0;1;39m[0;1;31mjci-kpis.service: Service has more than one ExecStart= setting, which is only allowed for Type=oneshot services. Refusing.[0m

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}JCI Indonesia 100% Efficiency, KPI, and Awarding Portal{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        jci: { navy: '#002D62', blue: '#005596', cyan: '#00A3E0', gold: '#FFB800' }
+                    }
+                }
+            }
+        }
+    </script>
+    <script type="module" src="{{ url_for('static', path='js/modules/main.js') }}"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans overflow-x-hidden">
+    
+    <!-- 1. MODAL LOGIN TERPISAH -->
+    {% include 'components/login.html' %}
+
+    <!-- 2. HEADER TOP NAVBAR -->
+    {% include 'components/header.html' %}
+
+    <!-- Layout Utama: Diubah menjadi Full-Width / Fullscreen sampai ke ujung kiri-kanan -->
+    <div class="flex-grow flex w-full px-3 sm:px-4 lg:px-6 py-4 sm:py-6 gap-6">
+        
+        <!-- SIDEBAR DESKTOP -->
+        <aside class="hidden xl:block w-72 shrink-0">
+            {% include 'components/nav.html' %}
+        </aside>
+
+        <!-- KONTEN UTAMA HALAMAN -->
+        <main class="flex-grow min-w-0">
+            
+            <!-- TOMBOL HAMBURGER & MOBILE DRAWER (Selalu aktif di DOM untuk layar < xl) -->
+            {% include 'components/mobile_drawer.html' %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Modals & Scripts -->
+    {% include 'components/modals.html' %}
+    {% block scripts %}{% endblock %}
+</body>
+</html>

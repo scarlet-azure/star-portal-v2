@@ -1,0 +1,25 @@
+<div id="tab-reference" class="tab-content space-y-6 hidden">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+            <div>
+                <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-book-open-reader text-jci-blue"></i>
+                    Official Handbooks, Templates & Reference Documents
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Unduh panduan resmi, template dokumen laporan, dan surat edaran yang diunggah oleh National Evaluator Desk.
+                </p>
+            </div>
+            <button type="button" onclick="loadHandbooks()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-rotate-right"></i> Refresh
+            </button>
+        </div>
+
+        <!-- Container yang diisi otomatis oleh loadHandbooks() / renderPublicReferenceTab() -->
+        <div id="referenceHandbookList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="col-span-full p-6 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-200">
+                Memuat daftar dokumen referensi...
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,31 @@
+<!-- 1. SIDEBAR DESKTOP (Hanya tampil di layar xl ke atas) -->
+<div class="bg-white rounded-3xl border border-slate-200 shadow-xs p-4 sticky top-24 space-y-1 text-xs font-bold">
+    <div class="px-3 py-2 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1">
+        Menu Utama Portal
+    </div>
+
+    <button onclick="switchTab('dashboard')" id="tabBtn-dashboard-nav" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-jci-blue text-white shadow-xs transition cursor-pointer">
+        <i class="fa-solid fa-chart-pie text-sm w-5 text-center"></i> Executive Dashboard
+    </button>
+    <button onclick="switchTab('standards')" id="tabBtn-standards-nav" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+        <i class="fa-solid fa-list-check text-slate-500 text-sm w-5 text-center"></i> Standards & Submissions
+    </button>
+    <button onclick="switchTab('kpi')" id="tabBtn-kpi-nav" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+        <i class="fa-solid fa-file-lines text-emerald-600 text-sm w-5 text-center"></i> KPI Self-Assessment Form
+    </button>
+    
+    <!-- Tombol Evaluator Desk diberi ID khusus agar bisa disembunyikan untuk akun non-evaluator -->
+    <button onclick="switchTab('evaluator')" id="evaluatorNavBtn" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer hidden">
+        <i class="fa-solid fa-clipboard-check text-amber-500 text-sm w-5 text-center"></i> Evaluator Desk
+    </button>
+
+    <button onclick="switchTab('leaderboard')" id="tabBtn-leaderboard-nav" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+        <i class="fa-solid fa-trophy text-amber-500 text-sm w-5 text-center"></i> Leaderboard
+    </button>
+    <button onclick="switchTab('archive')" id="tabBtn-archive-nav" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+        <i class="fa-solid fa-box-archive text-slate-500 text-sm w-5 text-center"></i> Archives
+    </button>
+    <button onclick="switchTab('reference')" id="tabBtn-reference-nav" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+        <i class="fa-solid fa-book text-slate-500 text-sm w-5 text-center"></i> Reference
+    </button>
+</div>
