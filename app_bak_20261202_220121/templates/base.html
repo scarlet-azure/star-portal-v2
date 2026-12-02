@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}JCI Indonesia 100% Efficiency, KPI, and Awarding Portal{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        jci: { navy: '#002D62', blue: '#005596', cyan: '#00A3E0', gold: '#FFB800' }
+                    }
+                }
+            }
+        }
+    </script>
+    <script type="module" src="{{ url_for('static', path='js/modules/main.js') }}"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans overflow-x-hidden">
+    
+    <!-- 1. MODAL LOGIN TERPISAH -->
+    {% include 'components/login.html' %}
+
+    <!-- 2. HEADER TOP NAVBAR -->
+    {% include 'components/header.html' %}
+
+    <!-- Layout Utama: Full-Width -->
+    <div class="flex-grow flex flex-col lg:flex-row items-start w-full px-3 sm:px-4 lg:px-6 py-4 sm:py-6 gap-6">
+        
+        <!-- KOLOM 1 (KIRI): NAVIGASI UTAMA + SIDEBAR EVALUATOR (Hanya Desktop lg ke atas) -->
+        <div class="hidden lg:flex lg:flex-col lg:w-64 shrink-0 gap-4 lg:sticky lg:top-20">
+            {% include 'components/nav.html' %}
+            {% include 'components/evaluator_sidebar.html' %}
+        </div>
+
+        <!-- KONTEN UTAMA HALAMAN -->
+        <main class="w-full flex-1 min-w-0">
+            
+            <!-- TOMBOL HAMBURGER & MOBILE DRAWER (Termasuk menu Evaluator Desk untuk Mobile) -->
+            {% include 'components/mobile_drawer.html' %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Modals & Scripts -->
+    {% include 'components/modals.html' %}
+    {% block scripts %}{% endblock %}
+</body>
+</html>

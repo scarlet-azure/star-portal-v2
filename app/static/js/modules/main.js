@@ -1,47 +1,74 @@
 import { fetchAPI } from './api.js';
-import { 
-    checkAuthSession, handleAuthLogin, handleAuthRegister, 
-    handleAuthForgotPassword, handleAuthResetPassword, handleLogout, switchLandingForm, state 
+import {
+    checkAuthSession, handleAuthLogin, handleAuthRegister,
+    handleAuthForgotPassword, handleAuthResetPassword, handleLogout, switchLandingForm,
+    state, isAdminRole, isNvpRole, isNbodRole
 } from './auth.js';
 
 import { renderDashboard } from './dashboard.js';
 import { renderDeadlineCalendarWidget, renderUpcomingDeadlines } from './calendar.js';
 import { renderCategoryPills, filterCategory, renderStandardsList, handleModalSubmit } from './standards.js';
-
-import { 
-    initAdminGlobals,
-    loadChapters,
-    renderEvaluatorPortal,
-    renderAdminStandardsList,
-    loadAdminKpiSubmissions,
-    loadPendingUsers,
-    loadHandbooks,
-    loadAnnualArchives
-} from './admin/index.js';
-
 import { loadStarLeaderboard, loadKpiLeaderboard } from './leaderboard.js';
-import { switchTab, changeChapter, loadChapterKpiFormData } from './ui.js';
+import {
+    loadChapters,
+    applyReadOnlyModeForNVP,
+    switchTab,
+    changeChapter,
+    loadChapterKpiFormData,
+    restoreActiveTab
+} from './ui.js';
 import { renderDynamicKpiForm } from './kpi.js';
 
-// Daftarkan seluruh fungsi Admin ke window secara otomatis
-initAdminGlobals();
+import {
+    loadReferenceDocuments,
+    setRefCategoryFilter,
+    filterReferenceDocs,
+    previewReferenceDoc
+} from './reference-viewer.js';
 
 let standardsData = [];
 let chapterSubmissions = {};
 
+function normalizeChapterName(name) {
+    return String(name || '')
+        .replace(/^JCI\s+/i, '')
+        .trim()
+        .toLowerCase();
+}
+
 export async function loadData() {
     try {
-        await loadChapters();
-
-        try { if (typeof renderDynamicKpiForm === 'function') await renderDynamicKpiForm(); } catch (e) {}
-        try { if (typeof loadChapterKpiFormData === 'function') await loadChapterKpiFormData(); } catch (e) {}
-        try { await loadHandbooks(); } catch (e) {}
-
-        const [stdRes, subRes, leadRes] = await Promise.all([
+        const [_, stdRes, subRes, leadRes] = await Promise.all([
+            loadChapters(),
             fetchAPI('/standards'),
             fetchAPI(`/submissions/${encodeURIComponent(state.currentChapter)}`),
             fetchAPI('/leaderboard')
         ]);
+
+        fetchAPI('/tickets/unread-count').then(async (tRes) => {
+            if (tRes && tRes.ok) {
+                const { count } = await tRes.json();
+                ['sidebarOpenTicketBadge', 'drawerOpenTicketBadge'].forEach(id => {
+                    const badge = document.getElementById(id);
+                    if (badge) {
+                        badge.textContent = count > 99 ? '99+' : count;
+                        badge.classList.toggle('hidden', !count || count <= 0);
+                    }
+                });
+            }
+        }).catch(() => {});
+
+        const chapEncoded = encodeURIComponent(state.currentChapter || '');
+        fetchAPI(`/notifications/unread-count?chapter=${chapEncoded}`).then(async (nRes) => {
+            if (nRes && nRes.ok) {
+                const { count } = await nRes.json();
+                const badge = document.getElementById('headerNotifBadge');
+                if (badge) {
+                    badge.textContent = count > 99 ? '99+' : count;
+                    badge.classList.toggle('hidden', !count || count <= 0);
+                }
+            }
+        }).catch(() => {});
 
         standardsData = [];
         if (stdRes && stdRes.ok) {
@@ -68,62 +95,107 @@ export async function loadData() {
             leadList = Array.isArray(leaderboardData) ? leaderboardData : [];
         }
 
-        const currentChapName = (state.currentChapter || 'Jakarta').replace(/^JCI\s+/i, '').trim().toLowerCase();
-        
+        const currentChapName = normalizeChapterName(state.currentChapter || 'Jakarta');
         let currentChapterData = leadList.find(item => {
-            const itemClean = (item.chapter_name || item.name || '').replace(/^JCI\s+/i, '').trim().toLowerCase();
-            return itemClean === currentChapName || itemClean.includes(currentChapName) || currentChapName.includes(itemClean);
-        });
-
-        if (!currentChapterData) {
-            currentChapterData = {
-                chapter_name: state.currentChapter,
-                total_score: 0,
-                breakdown: { Efficiency: 0, Network: 0, Experience: 0, Outreach: 0, Impact: 0 }
-            };
-        }
+            const itemClean = normalizeChapterName(item.chapter_name || item.name || '');
+            return itemClean === currentChapName;
+        }) || {
+            chapter_name: state.currentChapter,
+            total_score: 0,
+            breakdown: { Efficiency: 0, Network: 0, Experience: 0, Outreach: 0, Impact: 0 }
+        };
 
         renderCategoryPills(standardsData);
         renderDashboard(currentChapterData, leadList, chapterSubmissions, standardsData);
-        
         renderDeadlineCalendarWidget(standardsData, chapterSubmissions);
         renderUpcomingDeadlines(standardsData, chapterSubmissions);
         renderStandardsList(standardsData, chapterSubmissions);
-        renderEvaluatorPortal(chapterSubmissions);
-        renderAdminStandardsList(standardsData);
-        
         loadStarLeaderboard(leadList);
-        loadPendingUsers();
-        await loadKpiLeaderboard();
-        loadAdminKpiSubmissions();
 
+        // Render NVP Supervision Digest / National Supervision Radar secara lazy-load
+        if (isAdminRole() || isNvpRole()) {
+            import('./nvp-digest.js?v=20261202h').then(m => {
+                m.renderNvpWeeklyDigestWidget?.();
+            }).catch(() => {});
+        }
+
+        // Render NBOD Executive Overview secara lazy-load khusus untuk role NBOD
+        if (isNbodRole()) {
+            import('./nbod-summary.js?v=20261202b').then(m => {
+                m.renderNbodExecutiveSummary?.(leadList, standardsData, chapterSubmissions);
+            }).catch(() => {});
+        }
+
+        if (isAdminRole()) {
+            const [adminIdxMod, chaptersAdminMod, stdAdminMod, stdAuditMod, usersMod, kpiAuditMod, archivesMod] = await Promise.all([
+                import('./admin/index.js'),
+                import('./admin/chapters.js'),
+                import('./admin/standards-admin.js'),
+                import('./admin/standards-audit.js'),
+                import('./admin/users.js'),
+                import('./admin/kpi-audit.js'),
+                import('./admin/archives.js')
+            ]);
+
+            adminIdxMod.initAdminGlobals();
+            Object.assign(window, chaptersAdminMod, stdAdminMod, stdAuditMod, usersMod, kpiAuditMod, archivesMod);
+
+            stdAuditMod.renderEvaluatorPortal?.(chapterSubmissions);
+            stdAdminMod.renderAdminStandardsList?.(standardsData);
+            usersMod.loadPendingUsers?.();
+            kpiAuditMod.loadAdminKpiSubmissions?.();
+        } else {
+            applyReadOnlyModeForNVP();
+        }
+
+        await restoreActiveTab();
     } catch (err) {
         console.error("Critical error loading data:", err);
     }
-    try { await loadAnnualArchives(); } catch (e) {}
 }
 
-// Core & Non-Admin Global Binds
-window.loadData = loadData;
-window.checkAuthSession = checkAuthSession;
-window.handleAuthLogin = handleAuthLogin;
-window.handleAuthRegister = handleAuthRegister;
-window.handleLogout = handleLogout;
-window.handleAuthForgotPassword = handleAuthForgotPassword;
-window.handleAuthResetPassword = handleAuthResetPassword;
-window.switchLandingForm = switchLandingForm;
-window.switchTab = switchTab;
-window.changeChapter = changeChapter;
-window.filterCategory = filterCategory;
+window.loadAnnualArchives = async function () {
+    const mod = await import('./admin/archives.js');
+    Object.assign(window, mod);
+    return mod.loadAnnualArchives?.();
+};
+
+window.toggleNotificationDropdown = async function (e) {
+    const mod = await import('./notifications.js?v=20261201g');
+    return mod.toggleNotificationDropdown(e);
+};
+
+Object.assign(window, {
+    loadData,
+    loadChapters,
+    applyReadOnlyModeForNVP,
+    checkAuthSession,
+    handleAuthLogin,
+    handleAuthRegister,
+    handleLogout,
+    handleAuthForgotPassword,
+    handleAuthResetPassword,
+    switchLandingForm,
+    switchTab,
+    changeChapter,
+    filterCategory,
+    renderDynamicKpiForm,
+    loadChapterKpiFormData,
+    loadKpiLeaderboard,
+    loadReferenceDocuments,
+    setRefCategoryFilter,
+    filterReferenceDocs,
+    previewReferenceDoc
+});
 
 document.addEventListener('DOMContentLoaded', () => {
     checkAuthSession(loadData);
-  
+
     const subForm = document.getElementById('submissionForm');
     if (subForm) {
         subForm.addEventListener('submit', handleModalSubmit);
     }
-  
+
     const searchInput = document.getElementById('searchInput');
     if (searchInput) {
         searchInput.addEventListener('input', () => {
@@ -131,18 +203,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderStandardsList(window.standardsData, window.chapterSubmissions || {});
             }
         });
-    }
-
-    loadHandbooks();
-
-    const refTabBtn = document.getElementById('tabBtn-reference') || document.querySelector('[onclick*="reference"]');
-    if (refTabBtn) {
-        refTabBtn.addEventListener('click', () => loadHandbooks());
-    }
-
-    const archiveTabBtn = document.getElementById('tabBtn-archive') || document.querySelector('[onclick*="archive"]');
-    if (archiveTabBtn) {
-        archiveTabBtn.addEventListener('click', () => loadAnnualArchives());
     }
 });
 
@@ -167,20 +227,20 @@ export function updateUIBasedOnUserRole(userData) {
     const roleEl = document.getElementById('headerUserRole');
     const evaluatorNavBtn = document.getElementById('evaluatorNavBtn');
     const evaluatorDrawerBtn = document.getElementById('evaluatorDrawerBtn');
+    const evaluatorSidebarMenu = document.getElementById('evaluatorSidebarMenu');
+    const mobileEvaluatorDrawerSection = document.getElementById('mobileEvaluatorDrawerSection');
 
     if (nameEl) nameEl.textContent = userData.name || 'User Chapter';
     if (roleEl) roleEl.textContent = userData.role || 'Chapter PIC';
 
     const isEvaluator = userData.is_evaluator || userData.role?.toLowerCase().includes('evaluator') || userData.role?.toLowerCase().includes('admin');
 
-    // Tampilkan atau sembunyikan tombol Evaluator Desk di Sidebar Desktop & Mobile Drawer
-    [evaluatorNavBtn, evaluatorDrawerBtn].forEach(btn => {
-        if (btn) {
-            if (isEvaluator) {
-                btn.classList.remove('hidden');
-            } else {
-                btn.classList.add('hidden');
-            }
+    if (evaluatorNavBtn) evaluatorNavBtn.classList.add('hidden');
+    if (evaluatorDrawerBtn) evaluatorDrawerBtn.classList.add('hidden');
+
+    [evaluatorSidebarMenu, mobileEvaluatorDrawerSection].forEach(el => {
+        if (el) {
+            el.classList.toggle('hidden', !isEvaluator);
         }
     });
 }

@@ -1,8 +1,144 @@
 import { fetchAPI } from './api.js';
-import { state } from './auth.js';
+import { state, isAdminRole, isNvpRole, isNbodRole, isReadOnlyObserverRole, applyRolePermissions } from './auth.js';
+
+const loadedTabState = {};
+const ACTIVE_MAIN_TAB_KEY = 'jci_active_main_tab';
+
+export function resetTabCache() {
+    Object.keys(loadedTabState).forEach(k => delete loadedTabState[k]);
+}
 
 // ==========================================
-// 0. MOBILE HAMBURGER DRAWER TOGGLE
+// 0. LOAD CHAPTERS & READ-ONLY GUARD
+// ==========================================
+export async function loadChapters() {
+    try {
+        let res = await fetchAPI('/chapters');
+        if (!res || !res.ok) {
+            res = await fetch('/api/chapters');
+        }
+        if (!res || !res.ok) return;
+
+        const raw = await res.json();
+        const list = Array.isArray(raw) ? raw : (raw.chapters || raw.data || []);
+
+        const regSelect = document.getElementById('lRegChapterSelect');
+        if (regSelect) {
+            regSelect.innerHTML = list.length
+                ? `<option value="">-- Pilih Chapter --</option>` + list.map(c => `<option value="${c.name}">${c.name}</option>`).join('')
+                : `<option value="">Daftar chapter kosong</option>`;
+        }
+
+        const nvpChecklist = document.getElementById('lRegNvpChaptersChecklist');
+        if (nvpChecklist) {
+            nvpChecklist.innerHTML = list.map(c => `
+                <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-indigo-50/70 cursor-pointer select-none">
+                    <input type="checkbox" name="nvpChapterItem" value="${c.name}" onchange="updateNvpChapterCount()"
+                        class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <span class="font-semibold text-slate-700 truncate">${c.name}</span>
+                </label>
+            `).join('');
+        }
+
+        let visibleChapters = list;
+        if (isNvpRole() && Array.isArray(state.assignedChapters) && state.assignedChapters.length > 0) {
+            const allowedSet = state.assignedChapters.map(n => n.replace(/^JCI\s+/i, '').trim().toLowerCase());
+            visibleChapters = list.filter(c => allowedSet.includes(c.name.replace(/^JCI\s+/i, '').trim().toLowerCase()));
+        }
+
+        const topOptionsHtml = visibleChapters.map(c => `
+            <option value="${c.name}" class="text-slate-900" ${c.name === state.currentChapter ? 'selected' : ''}>
+                ${c.name}
+            </option>
+        `).join('');
+
+        ['chapterSelect', 'headerChapterSelect'].forEach(elId => {
+            const el = document.getElementById(elId);
+            if (el) {
+                el.innerHTML = topOptionsHtml;
+                if (state.currentChapter) el.value = state.currentChapter;
+                el.onchange = (e) => changeChapter(e.target.value);
+            }
+        });
+
+        const evalSelect = document.getElementById('evalChapterSelect');
+        if (evalSelect) {
+            evalSelect.innerHTML = list.map(c => `
+                <option value="${c.name}" class="text-slate-900" ${c.name === state.currentChapter ? 'selected' : ''}>
+                    ${c.name}
+                </option>
+            `).join('');
+        }
+    } catch (err) {
+        console.error('Gagal memuat daftar chapter:', err);
+    }
+}
+
+export function applyReadOnlyModeForNVP() {
+    const isObserver = isReadOnlyObserverRole();
+
+    // Tambahkan / hapus badge Read-Only di menu navigasi samping & drawer untuk NBOD/NVP
+    const readOnlyTabIds = ['standards', 'kpi', 'project-reports'];
+    readOnlyTabIds.forEach(tId => {
+        [`tabBtn-${tId}`, `tabBtn-${tId}-nav`, `tabBtn-${tId}-drawer`].forEach(btnId => {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            const existingBadge = btn.querySelector('.observer-ro-badge');
+            if (isObserver) {
+                if (!existingBadge) {
+                    const badge = document.createElement('span');
+                    badge.className = 'observer-ro-badge ml-auto px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[9px] font-extrabold uppercase shrink-0';
+                    badge.textContent = 'Read-Only';
+                    btn.appendChild(badge);
+                }
+            } else if (existingBadge) {
+                existingBadge.remove();
+            }
+        });
+    });
+
+    if (!isObserver) return;
+
+    document.querySelectorAll('#tab-kpi input, #tab-kpi select, #tab-kpi textarea').forEach(el => {
+        el.disabled = true;
+        el.classList.add('bg-slate-100', 'cursor-not-allowed');
+    });
+
+    const hideSelectors = [
+        '#btnOpenNewProjectModal',
+        '#kpiSubmitBtn',
+        '#kpiDraftBtn',
+        '[onclick*="promoteReportToAward"]',
+        '[onclick*="deleteChapterProjectReport"]',
+        '[onclick*="openProjectReportFormModal"]',
+        '[onclick*="openSubmissionModal"]',
+        '[onclick*="saveKpiDraft"]',
+        '[onclick*="submitKpiFinal"]'
+    ];
+    document.querySelectorAll(hideSelectors.join(',')).forEach(el => {
+        el.classList.add('hidden');
+    });
+}
+
+export async function restoreActiveTab() {
+    const savedTab = localStorage.getItem(ACTIVE_MAIN_TAB_KEY);
+    if (!savedTab || savedTab === 'dashboard') {
+        applyReadOnlyModeForNVP();
+        return;
+    }
+
+    if (savedTab === 'evaluator' && !isAdminRole()) {
+        localStorage.setItem(ACTIVE_MAIN_TAB_KEY, 'dashboard');
+        return;
+    }
+
+    if (document.getElementById(`tab-${savedTab}`)) {
+        await switchTab(savedTab);
+    }
+}
+
+// ==========================================
+// 1. MOBILE HAMBURGER DRAWER TOGGLE
 // ==========================================
 export function toggleMobileMenu() {
     const drawer = document.getElementById('mobileDrawer');
@@ -19,87 +155,141 @@ export function closeMobileMenuIfOpen() {
 }
 
 // ==========================================
-// 1. SWITCH TAB UTAMA PORTAL (SIDEBAR & DRAWER)
+// 2. SWITCH TAB UTAMA PORTAL (ON-DEMAND LAZY LOAD)
 // ==========================================
-export function switchTab(tabId) {
-    const isAdmin = (state.currentRole === 'ADMIN' || state.currentRole === 'UserRole.ADMIN');
-
-    if (tabId === 'evaluator' && !isAdmin) {
+export async function switchTab(tabId, subTab = null) {
+    if (tabId === 'evaluator' && !isAdminRole()) {
         alert("Evaluator Portal hanya dapat diakses oleh National Admin.");
         return;
     }
 
-    // Sembunyikan semua konten tab
-    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-    
-    // Tampilkan tab yang dipilih
-    const target = document.getElementById(`tab-${tabId}`);
-    if (target) target.classList.remove('hidden');
+    localStorage.setItem(ACTIVE_MAIN_TAB_KEY, tabId);
 
-    // Reset style SEMUA button navigasi (Sidebar Desktop & Mobile Drawer)
-    const allTabIds = ['dashboard', 'standards', 'kpi', 'evaluator', 'leaderboard', 'archive', 'reference'];
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+
+    const target = document.getElementById(`tab-${tabId}`);
+    if (target) {
+        target.classList.remove('hidden');
+    } else {
+        console.warn(`Tab #tab-${tabId} belum di-include di index.html!`);
+    }
+
+    const allTabIds = ['dashboard', 'standards', 'kpi', 'project-reports', 'evaluator', 'leaderboard', 'archive', 'reference', 'tickets'];
     allTabIds.forEach(id => {
-        ['nav', 'drawer'].forEach(suffix => {
-            const btn = document.getElementById(`tabBtn-${id}-${suffix}`);
+        [`tabBtn-${id}`, `tabBtn-${id}-nav`, `tabBtn-${id}-drawer`].forEach(btnId => {
+            const btn = document.getElementById(btnId);
             if (btn) {
-                btn.classList.remove('bg-jci-blue', 'text-white', 'shadow-xs');
+                btn.classList.remove('bg-jci-blue', 'text-white', 'shadow-xs', 'shadow-sm', 'shadow-md');
                 btn.classList.add('bg-slate-50', 'text-slate-700', 'hover:bg-slate-100');
             }
         });
     });
-    
-    // Highlight button aktif untuk Sidebar Desktop & Mobile Drawer
-    ['nav', 'drawer'].forEach(suffix => {
-        const activeBtn = document.getElementById(`tabBtn-${tabId}-${suffix}`);
-        if (activeBtn) {
-            activeBtn.classList.remove('bg-slate-50', 'text-slate-700', 'hover:bg-slate-100');
-            activeBtn.classList.add('bg-jci-blue', 'text-white', 'shadow-xs');
-        }
-    });
 
-    // Update teks indikator di header mobile secara dinamis
+    if (tabId !== 'evaluator') {
+        document.querySelectorAll('.admin-subtab-btn, #evaluatorSidebarMenu button').forEach(btn => {
+            btn.classList.remove('bg-jci-blue', 'text-white', 'shadow-xs');
+            btn.classList.add('text-slate-600', 'hover:bg-slate-100');
+        });
+
+        [`tabBtn-${tabId}`, `tabBtn-${tabId}-nav`, `tabBtn-${tabId}-drawer`].forEach(btnId => {
+            const activeBtn = document.getElementById(btnId);
+            if (activeBtn) {
+                activeBtn.classList.remove('bg-slate-50', 'text-slate-700', 'hover:bg-slate-100');
+                activeBtn.classList.add('bg-jci-blue', 'text-white', 'shadow-xs');
+            }
+        });
+    }
+
     const mobileTitleEl = document.getElementById('mobileActiveNavTitle');
     if (mobileTitleEl) {
         const titles = {
             'dashboard': 'Executive Dashboard',
             'standards': 'Standards & Submissions',
             'kpi': 'KPI Self-Assessment Form',
+            'project-reports': 'Project Reports & Awards',
             'evaluator': 'Evaluator Desk',
             'leaderboard': 'Leaderboard',
             'archive': 'Archives',
-            'reference': 'Reference'
+            'reference': 'Reference',
+            'tickets': 'Support & Resolution'
         };
         mobileTitleEl.textContent = titles[tabId] || 'Portal Menu';
     }
 
-    // Pemicu prapemuatan data sesuai tab yang diklik
-    if (tabId === 'leaderboard' && typeof window.loadLeaderboard === 'function') {
-        window.loadLeaderboard();
-    } else if (tabId === 'kpi' && typeof loadChapterKpiFormData === 'function') {
-        loadChapterKpiFormData();
-    } else if (tabId === 'evaluator' && typeof window.loadAdminKpiSubmissions === 'function') {
-        window.loadAdminKpiSubmissions();
+    if (tabId === 'evaluator') {
+        if (subTab && typeof window.switchAdminSubTab === 'function') {
+            await window.switchAdminSubTab(subTab);
+        } else if (!subTab && typeof window.restoreAdminSubTab === 'function') {
+            await window.restoreAdminSubTab();
+        }
+        return;
     }
+
+    const cacheKey = `${state.currentChapter}_${tabId}`;
+    if (!loadedTabState[cacheKey]) {
+        loadedTabState[cacheKey] = true;
+
+        if (tabId === 'leaderboard') {
+            if (typeof window.loadKpiLeaderboard === 'function') await window.loadKpiLeaderboard();
+        } else if (tabId === 'kpi') {
+            if (typeof window.renderDynamicKpiForm === 'function') await window.renderDynamicKpiForm();
+            await loadChapterKpiFormData();
+        } else if (tabId === 'project-reports') {
+            const mod = await import('./project-reports.js?v=20261202a');
+            await mod.loadProjectReportsTab();
+        } else if (tabId === 'reference') {
+            if (typeof window.loadReferenceDocuments === 'function') await window.loadReferenceDocuments();
+        } else if (tabId === 'archive') {
+            if (typeof window.loadAnnualArchives === 'function') await window.loadAnnualArchives();
+        } else if (tabId === 'tickets') {
+            const mod = await import('./tickets.js?v=20261202u');
+            await mod.loadTicketsTab();
+        }
+    }
+
+    applyReadOnlyModeForNVP();
 }
 
 // ==========================================
-// 2. CHANGE CHAPTER HANDLER
+// 2.5 DIRECT MODAL HELPERS UNTUK SUPPORT TICKET
+// ==========================================
+export async function openNewTicketModal() {
+    const modal = document.getElementById('newTicketModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    try {
+        await import('./tickets.js?v=20261202u');
+    } catch (err) {
+        console.error('Gagal memuat modul tickets.js:', err);
+    }
+}
+
+export function closeNewTicketModal() {
+    const modal = document.getElementById('newTicketModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+}
+
+// ==========================================
+// 3. CHANGE CHAPTER HANDLER
 // ==========================================
 export function changeChapter(chap) {
     state.currentChapter = chap;
     localStorage.setItem('jci_chapter', chap);
+    resetTabCache();
+    applyRolePermissions();
 
     const dashTitle = document.getElementById('dashChapterTitle');
-    if (dashTitle) dashTitle.textContent = chap;
-    
+    if (dashTitle) dashTitle.innerHTML = `${chap} <span class="text-xs font-semibold text-sky-300 ml-1.5"><i class="fa-solid fa-spinner fa-spin"></i></span>`;
+
     const subTitle = document.getElementById('evalAuditSubtitle');
     if (subTitle) subTitle.textContent = `Showing submissions for ${chap}`;
-    
+
     if (window.loadData) window.loadData();
 }
 
 // ==========================================
-// 3. KPI SUB-TAB NAVIGATOR (10 ASPEK)
+// 4. KPI SUB-TAB NAVIGATOR (10 ASPEK)
 // ==========================================
 export function switchKpiTab(tabIdx) {
     document.querySelectorAll('.kpi-tab-content').forEach(el => el.classList.add('hidden'));
@@ -124,11 +314,11 @@ export function toggleKpiSection(id) {
 }
 
 // ==========================================
-// 4. LOAD KPI DRAFT & SUBMITTED DATA TO FORM
+// 5. LOAD KPI DRAFT & SUBMITTED DATA TO FORM
 // ==========================================
 export async function loadChapterKpiFormData() {
     try {
-        const res = await fetchAPI(`/kpi/${encodeURIComponent(state.currentChapter)}`);
+        const res = await fetchAPI(`/kpi/my-submission?chapter_name=${encodeURIComponent(state.currentChapter)}&year=2026`);
         if (!res || !res.ok) return;
 
         const data = await res.json();
@@ -139,7 +329,6 @@ export async function loadChapterKpiFormData() {
         if (badgeEl) badgeEl.textContent = `Status: ${data.status || 'Draft'}`;
         if (scoreEl) scoreEl.textContent = `${data.evaluator_score || 0} pts`;
 
-        // Fill Form Fields jika data tersimpan
         if (data.membership_data) {
             if (data.membership_data.lbod_status_score && document.getElementById('kpi_lbod_status')) document.getElementById('kpi_lbod_status').value = data.membership_data.lbod_status_score;
             if (data.membership_data.declare_status_score && document.getElementById('kpi_declare_status')) document.getElementById('kpi_declare_status').value = data.membership_data.declare_status_score;
@@ -203,15 +392,22 @@ export async function loadChapterKpiFormData() {
             if (data.misc_data.best_member && document.getElementById('kpi_misc_best_member')) document.getElementById('kpi_misc_best_member').value = data.misc_data.best_member;
             if (data.misc_data.nvp_rating && document.getElementById('kpi_misc_nvp_rating')) document.getElementById('kpi_misc_nvp_rating').value = data.misc_data.nvp_rating;
         }
+
+        applyReadOnlyModeForNVP();
     } catch (err) {
         console.error("Gagal memuat draft KPI form:", err);
     }
 }
 
 // ==========================================
-// 5. HANDLE KPI SUBMIT & SAVE DRAFT
+// 6. HANDLE KPI SUBMIT & SAVE DRAFT
 // ==========================================
 async function sendKpiFormData(statusVal) {
+    if (isReadOnlyObserverRole()) {
+        alert("Akses Read-Only: Role NVP/NBOD tidak dapat mengubah atau mengirim data KPI.");
+        return;
+    }
+
     const payload = {
         chapter_name: state.currentChapter,
         year: 2026,
@@ -286,6 +482,7 @@ async function sendKpiFormData(statusVal) {
             alert("Formulir KPI Self-Assessment 2026 berhasil dikirim!");
         }
 
+        resetTabCache();
         if (window.loadData) window.loadData();
     } catch (err) {
         alert("Error: " + err.message);
@@ -308,7 +505,7 @@ export function handleKPISubmit(e) {
 }
 
 // ==========================================
-// 6. EVENT LISTENER OTOMATIS UNTUK MOBILE DRAWER
+// 7. EVENT LISTENER OTOMATIS UNTUK MOBILE DRAWER
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
     const btn = document.getElementById('nh-mobileMenuBtn');
@@ -339,8 +536,14 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // BIND HELPER GLOBAL (UNTUK ONCLICK HTML)
+window.loadChapters = loadChapters;
+window.applyReadOnlyModeForNVP = applyReadOnlyModeForNVP;
 window.switchTab = switchTab;
+window.openNewTicketModal = openNewTicketModal;
+window.closeNewTicketModal = closeNewTicketModal;
 window.changeChapter = changeChapter;
+window.resetTabCache = resetTabCache;
+window.restoreActiveTab = restoreActiveTab;
 window.switchKpiTab = switchKpiTab;
 window.toggleKpiSection = toggleKpiSection;
 window.loadChapterKpiFormData = loadChapterKpiFormData;

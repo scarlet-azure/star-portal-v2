@@ -38,7 +38,6 @@ export async function renderDynamicKpiForm() {
 
         // Buat string HTML untuk tombol desktop
         const buttonsHtml = tabs.map((tab, idx) => {
-            const isActive = idx === 0; // atau sesuaikan dengan tab aktif saat ini
             return `
                 <button type="button" 
                         onclick="switchDynamicKpiTab(${idx})" 
@@ -71,7 +70,7 @@ export async function renderDynamicKpiForm() {
                 </div>
             </div>
 
-            <!-- Tampilan Tombol Tab Mendatar Berkelompok Rapi untuk Desktop (xl ke atas) - Tanpa Kotak Abu-abu -->
+            <!-- Tampilan Tombol Tab Mendatar Berkelompok Rapi untuk Desktop (xl ke atas) -->
             <div class="hidden xl:flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 w-full">
                 ${buttonsHtml}
             </div>
@@ -130,7 +129,6 @@ function renderSubInputElement(fieldKey, subInput, index, totalSubInputs) {
             </select>
         `;
     } else if (type === 'paired_list') {
-        // FITUR 4: Dynamic List Berpasangan dengan Select Sebaris (abc - select 1, def - select 2)
         controlHtml = `
             <div class="space-y-2" id="paired_list_container_${subKey}" data-paired-key="${subKey}">
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 paired-list-row">
@@ -145,7 +143,6 @@ function renderSubInputElement(fieldKey, subInput, index, totalSubInputs) {
             </div>
         `;
     } else if (type === 'paired_text_select') {
-        // 1 Baris Input Teks + Select Berdampingan
         controlHtml = `
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2" id="paired_single_${subKey}" data-paired-single-key="${subKey}">
                 <input type="text" placeholder="${placeholderText}" oninput="calculateEstimatedKpiScore()" class="paired-single-text sm:w-3/5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none">
@@ -226,7 +223,6 @@ function renderSingleKpiField(field) {
 
     const inputsGroupHtml = subInputs.map((si, idx) => renderSubInputElement(key, si, idx, subInputs.length)).join('');
 
-    // FITUR 1: Bukti Berupa Multiple File Upload + Multiple Link URL
     let evidenceInputHtml = '';
     if (field.require_evidence) {
         kpiEvidenceFilesMap[key] = [];
@@ -278,9 +274,6 @@ function renderSingleKpiField(field) {
     `;
 }
 
-/**
- * Tambah Baris Link Bukti pada Kriteria KPI
- */
 export function addKpiEvidenceLinkRow(fieldKey, val = '') {
     const container = document.getElementById(`kpi_ev_links_container_${fieldKey}`);
     if (!container) return;
@@ -297,9 +290,6 @@ export function addKpiEvidenceLinkRow(fieldKey, val = '') {
 }
 window.addKpiEvidenceLinkRow = addKpiEvidenceLinkRow;
 
-/**
- * Upload Banyak File Bukti ke Server (/kpi/upload-evidence)
- */
 export async function handleKpiMultiEvidenceUpload(inputEl, fieldKey) {
     if (!inputEl.files || inputEl.files.length === 0) return;
 
@@ -362,9 +352,6 @@ function renderKpiEvidenceFilesList(fieldKey) {
     }).join('');
 }
 
-/**
- * Tambah Baris Berpasangan (Paired List: Text + Select Sebaris)
- */
 export function addKpiPairedRow(subKey, textVal = '', selectedOpt = '') {
     const container = document.getElementById(`paired_list_container_${subKey}`);
     if (!container) return;
@@ -468,19 +455,16 @@ function attachDynamicKpiCalculations() {
 export function collectKpiFormData() {
     const formData = {};
     
-    // 1. Input biasa & select
     document.querySelectorAll('.kpi-dynamic-input').forEach(input => {
         const key = input.getAttribute('data-key') || input.name || input.id.replace('kpi_', '');
         if (key) formData[key] = input.value || '';
     });
 
-    // 2. Checkbox
     document.querySelectorAll('.kpi-dynamic-checkbox').forEach(cb => {
         const key = cb.getAttribute('data-key') || cb.name;
         if (key) formData[key] = cb.checked ? 'Sudah / Ya' : '';
     });
 
-    // 3. Dynamic list[] biasa
     const dynamicLists = {};
     document.querySelectorAll('.kpi-dynamic-list-item').forEach(input => {
         const parentKey = input.getAttribute('data-parent-key');
@@ -493,7 +477,6 @@ export function collectKpiFormData() {
     });
     Object.keys(dynamicLists).forEach(pk => { formData[pk] = dynamicLists[pk]; });
 
-    // 4. Paired List (Text + Select per baris)
     document.querySelectorAll('[data-paired-key]').forEach(container => {
         const subKey = container.getAttribute('data-paired-key');
         const rows = [];
@@ -505,7 +488,6 @@ export function collectKpiFormData() {
         formData[subKey] = rows;
     });
 
-    // 5. Paired Single (1 Text + Select sebaris)
     document.querySelectorAll('[data-paired-single-key]').forEach(container => {
         const subKey = container.getAttribute('data-paired-single-key');
         const t = container.querySelector('.paired-single-text')?.value.trim() || '';
@@ -513,7 +495,6 @@ export function collectKpiFormData() {
         formData[subKey] = { text: t, option: o };
     });
 
-    // 6. Multiple Evidence Links & Multiple Evidence Files
     const evLinksMap = {};
     document.querySelectorAll('.kpi-ev-link-input').forEach(input => {
         const fKey = input.getAttribute('data-ev-link-key');
@@ -593,7 +574,6 @@ export function calculateKpiScoresBreakdown() {
                 }
             });
 
-            // FITUR 2: Jika mode perkalian (Select × Jumlah Baris Dynamic List)
             if (scoringMode === 'multiply_select_list' && selectMultiplierScore !== null) {
                 fieldEarned = selectMultiplierScore * dynamicListCount;
             }
@@ -622,7 +602,7 @@ export function calculateEstimatedKpiScore() {
 window.calculateEstimatedKpiScore = calculateEstimatedKpiScore;
 
 async function submitKpiPayload(statusStr) {
-    const chapterName = window.state?.currentChapter || localStorage.getItem('currentChapter') || 'Jakarta';
+    const chapterName = window.state?.currentChapter || localStorage.getItem('jci_chapter') || 'Jakarta';
     const formData = collectKpiFormData();
     const { totalScore, sectionScores } = calculateKpiScoresBreakdown();
 
@@ -669,7 +649,7 @@ export async function handleSubmitKpiForm(e) {
 
 export async function loadExistingKpiSubmission() {
     try {
-        const chapterName = window.state?.currentChapter || localStorage.getItem('currentChapter') || 'Jakarta';
+        const chapterName = window.state?.currentChapter || localStorage.getItem('jci_chapter') || 'Jakarta';
         const res = await fetchAPI(`/kpi/my-submission?chapter_name=${encodeURIComponent(chapterName)}`);
         if (!res || !res.ok) return;
 
@@ -684,7 +664,6 @@ export async function loadExistingKpiSubmission() {
         Object.keys(formData).forEach(key => {
             const val = formData[key];
 
-            // Restore Multiple Evidence Files
             if (key.endsWith('_evidence_files') && Array.isArray(val)) {
                 const baseKey = key.replace('_evidence_files', '');
                 kpiEvidenceFilesMap[baseKey] = val;
@@ -692,7 +671,6 @@ export async function loadExistingKpiSubmission() {
                 return;
             }
 
-            // Restore Multiple Evidence Links
             if (key.endsWith('_evidence')) {
                 const baseKey = key.replace('_evidence', '');
                 const container = document.getElementById(`kpi_ev_links_container_${baseKey}`);
@@ -707,7 +685,6 @@ export async function loadExistingKpiSubmission() {
                 }
             }
 
-            // Restore Paired List (Text + Select per baris)
             const pairedContainer = document.getElementById(`paired_list_container_${key}`);
             if (pairedContainer && Array.isArray(val)) {
                 const rows = pairedContainer.querySelectorAll('.paired-list-row');
@@ -724,7 +701,6 @@ export async function loadExistingKpiSubmission() {
                 return;
             }
 
-            // Restore Paired Single (Text + Select 1 baris)
             const pairedSingle = document.getElementById(`paired_single_${key}`);
             if (pairedSingle && val && typeof val === 'object') {
                 const tEl = pairedSingle.querySelector('.paired-single-text');
@@ -734,7 +710,6 @@ export async function loadExistingKpiSubmission() {
                 return;
             }
 
-            // Restore Dynamic List biasa
             if (Array.isArray(val)) {
                 const container = document.getElementById(`dyn_list_container_${key}`);
                 if (container && val.length > 0) {
@@ -771,6 +746,22 @@ export async function loadExistingKpiSubmission() {
         calculateEstimatedKpiScore();
         if (totalEl && sub.status === 'OK / Approved') {
             totalEl.textContent = `${sub.evaluator_score || 0} pts`;
+        }
+
+        // Kunci form KPI jika sudah OK / Approved (kecuali Admin)
+        const currentRole = window.state?.currentRole || localStorage.getItem('jci_role') || '';
+        const isAdmin = currentRole === 'ADMIN' || currentRole === 'UserRole.ADMIN';
+        if (sub.status === 'OK / Approved' && !isAdmin) {
+            const formContainer = document.getElementById('dynamicKpiTabContainer');
+            if (formContainer) {
+                formContainer.querySelectorAll('input, select, textarea, button').forEach(el => {
+                    el.disabled = true;
+                    el.classList.add('opacity-70', 'cursor-not-allowed');
+                });
+            }
+            if (badgeEl) {
+                badgeEl.innerHTML = `<i class="fa-solid fa-lock mr-1"></i> Status: OK / Approved (Locked)`;
+            }
         }
     } catch (err) {
         console.warn("Belum ada data submission tersimpan:", err);

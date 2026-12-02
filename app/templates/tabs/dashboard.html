@@ -47,19 +47,19 @@
         </div>
     </div>
 
-    <!-- BANNER STATUS CHAPTER (Diperbaiki agar grid kotak bintang responsif di HP) -->
+    <!-- BANNER STATUS CHAPTER -->
     <div class="bg-gradient-to-r from-jci-navy via-jci-blue to-slate-800 rounded-2xl p-5 sm:p-6 text-white shadow-xl flex flex-col xl:flex-row items-start xl:items-center justify-between gap-6">
         <div class="max-w-xl">
             <div class="flex items-center space-x-2 text-jci-cyan font-semibold text-xs uppercase mb-1">
-                <i class="fa-solid fa-building"></i><p>JCI&nbsp<span id="dashChapterTitle"></span>&nbspEXCELLENCE STATUS</p>
+                <i class="fa-solid fa-building"></i><p>JCI <span id="dashChapterTitle"></span> EXCELLENCE STATUS</p>
             </div>
-            <h2 class="text-xl sm:text-3xl font-extrabold leading-snug" id="dashOverallBand">Under Minimum Standard (&lt;90 pts)</h2>
+            <h2 class="text-xl sm:text-3xl font-extrabold leading-snug" id="dashOverallBand">Under Minimum Standard (<90 pts)</h2>
             <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
                 Local Organization performance tracked across the 5 strategic JCI dimensions: Efficiency, Network, Experience, Outreach, and Impact.
             </p>
         </div>
 
-        <!-- Kotak Bintang: Menggunakan Grid 2 kolom di HP, dan berjajar rapi di layar medium ke atas -->
+        <!-- Kotak Bintang -->
         <div class="w-full xl:w-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 bg-white/10 p-3 rounded-2xl backdrop-blur border border-white/10">
             <div id="starBox-eff" class="flex flex-col items-center justify-center p-2.5 rounded-xl bg-slate-900/50 border border-white/10">
                 <i class="fa-solid fa-star text-slate-500 text-sm sm:text-base mb-1" id="starIcon-eff"></i>
@@ -89,10 +89,16 @@
         </div>
     </div>
 
-    <!-- KONTEN BAWAH (GRID 12 KOLOM: KIRI 4 KOLOM, KANAN 8 KOLOM) -->
+    <!-- NBOD EXECUTIVE SUMMARY (Hanya muncul khusus untuk role NBOD) -->
+    <div id="nbodExecutiveSummaryContainer" class="hidden"></div>
+
+    <!-- NVP SUPERVISION DIGEST / NATIONAL SUPERVISION RADAR (Untuk NVP & Admin) -->
+    <div id="nvpWeeklyDigestContainer" class="hidden"></div>
+
+    <!-- KONTEN BAWAH (GRID 12 KOLOM: KIRI 3 KOLOM, KANAN 9 KOLOM) -->
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
 
-        <!-- SISI KIRI: Radar Chart & Kalender (Dikecilin jadi 4 Kolom) -->
+        <!-- SISI KIRI: Radar Chart & Kalender -->
         <div class="xl:col-span-3 space-y-6">
             <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
                 <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2 mb-4">
@@ -132,7 +138,7 @@
             </div>
         </div>
 
-        <!-- SISI KANAN: Star Qualification Progress (Diperluas menjadi 8 Kolom) -->
+        <!-- SISI KANAN: Star Qualification Progress -->
         <div class="xl:col-span-9 space-y-4">
             <div class="flex items-center justify-between px-1">
                 <h3 class="font-bold text-slate-800 text-sm">Star Qualification Progress</h3>

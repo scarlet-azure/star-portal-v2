@@ -1,5 +1,5 @@
 <!-- 1. SIDEBAR DESKTOP (Hanya tampil di layar xl ke atas) -->
-<div class="bg-white rounded-3xl border border-slate-200 shadow-xs p-4 sticky top-24 space-y-1 text-xs font-bold">
+<div class="bg-white rounded-3xl border border-slate-200 shadow-xs p-4 top-24 space-y-1 text-xs font-bold">
     <div class="px-3 py-2 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-1">
         Menu Utama Portal
     </div>
@@ -13,12 +13,11 @@
     <button onclick="switchTab('kpi')" id="tabBtn-kpi-nav" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
         <i class="fa-solid fa-file-lines text-emerald-600 text-sm w-5 text-center"></i> KPI Self-Assessment Form
     </button>
-    
-    <!-- Tombol Evaluator Desk diberi ID khusus agar bisa disembunyikan untuk akun non-evaluator -->
-    <button onclick="switchTab('evaluator')" id="evaluatorNavBtn" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer hidden">
-        <i class="fa-solid fa-clipboard-check text-amber-500 text-sm w-5 text-center"></i> Evaluator Desk
+    <button onclick="switchTab('project-reports')" id="tabBtn-project-reports-nav"
+        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-50 text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+        <i class="fa-solid fa-folder-open text-amber-500 text-sm w-5 text-center"></i>
+        <span>Project Reports & Awards</span>
     </button>
-
     <button onclick="switchTab('leaderboard')" id="tabBtn-leaderboard-nav" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
         <i class="fa-solid fa-trophy text-amber-500 text-sm w-5 text-center"></i> Leaderboard
     </button>
@@ -27,5 +26,13 @@
     </button>
     <button onclick="switchTab('reference')" id="tabBtn-reference-nav" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
         <i class="fa-solid fa-book text-slate-500 text-sm w-5 text-center"></i> Reference
+    </button>
+    <button id="tabBtn-tickets" onclick="switchTab('tickets'); closeMobileMenuIfOpen();"
+        class="w-full text-left px-3.5 py-2.5 rounded-xl font-bold text-xs bg-slate-50 text-slate-700 hover:bg-slate-100 transition flex items-center justify-between cursor-pointer">
+        <span class="flex items-center gap-2.5">
+            <i class="fa-solid fa-headset w-4 text-center text-rose-500"></i>
+            <span>Support & Resolution</span>
+        </span>
+        <span id="sidebarOpenTicketBadge" class="hidden px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-rose-100 text-rose-700">0</span>
     </button>
 </div>

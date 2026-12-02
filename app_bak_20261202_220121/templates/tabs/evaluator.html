@@ -1,0 +1,292 @@
+<div id="tab-evaluator" class="tab-content space-y-6 hidden">
+    <!-- BANNER EVALUATOR DESK -->
+    <div class="bg-amber-50/70 border border-amber-200/80 rounded-xl p-4 flex items-start space-x-3 text-amber-900 shadow-2xs">
+        <div class="p-2 bg-amber-100 rounded-lg text-amber-600 mt-0.5 shrink-0">
+            <i class="fa-solid fa-shield-halved text-base"></i>
+        </div>
+        <div>
+            <h4 class="font-bold text-sm">National Evaluator & Admin Desk</h4>
+            <p class="text-xs text-amber-800/90 mt-0.5">Inspect chapter submissions, assign approved points, approve pending PIC registrations, manage chapter roster, or manage standards criteria.</p>
+        </div>
+    </div>
+
+    <!-- PANEL KONTEN SUB-TAB -->
+    <div class="w-full space-y-4">
+        <!-- 1. TAB ROSTER MANAGEMENT -->
+        <div id="admin-subtab-roster" class="admin-subtab-content space-y-4">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-sitemap text-jci-blue"></i> National Chapter Roster Management
+                    </h4>
+                    <div class="flex items-center gap-2">
+                        <button onclick="handleFinalizeAnnualArchive(2026)" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-xs transition flex items-center space-x-1.5 shadow-xs cursor-pointer" title="Finalisasi seluruh submission tahun ini ke Arsip & siapkan tahun baru">
+                            <i class="fa-solid fa-box-archive"></i><span>Finalize & Archive Year</span>
+                        </button>
+                        <button onclick="openAddChapterModal()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs transition flex items-center space-x-1.5 shadow-xs cursor-pointer">
+                            <i class="fa-solid fa-plus"></i><span>Add Chapter</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="evaluatorChapterList" class="w-full overflow-x-auto"></div>
+            </div>
+        </div>
+
+        <!-- 2. TAB STANDARDS MANAGEMENT -->
+        <div id="admin-subtab-standards" class="admin-subtab-content space-y-4 hidden">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div class="flex items-center justify-between border-b pb-3">
+                    <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-list-check text-jci-blue"></i> National Standards & Categories Management
+                    </h4>
+                    <button onclick="openStandardModalForAdd()" class="px-3 py-1.5 bg-jci-blue hover:bg-jci-navy text-white font-bold rounded-lg text-xs transition flex items-center space-x-1 cursor-pointer">
+                        <i class="fa-solid fa-plus"></i><span>Add New Standard</span>
+                    </button>
+                </div>
+                <div id="evaluatorStandardsList" class="space-y-6"></div>
+            </div>
+        </div>
+
+        <!-- 3. TAB EDIT FORM KPI TEMPLATE -->
+        <div id="admin-subtab-kpi-template" class="admin-subtab-content space-y-4 hidden">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div class="flex items-center justify-between border-b pb-3">
+                    <div>
+                        <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-sliders text-jci-blue"></i> Konfigurasi Form Template KPI
+                        </h4>
+                        <p class="text-xs text-slate-500 mt-0.5">Kelola instruksi kriteria dan bobot poin maksimal untuk penilaian KPI Self-Assessment Chapter.</p>
+                    </div>
+                </div>
+                <div id="evaluatorKpiTemplateList" class="space-y-3"></div>
+            </div>
+        </div>
+
+        <!-- 4. TAB HANDBOOK MANAGEMENT -->
+        <div id="admin-subtab-handbooks" class="admin-subtab-content space-y-4 hidden">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div class="flex items-center justify-between border-b pb-3">
+                    <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-book-bookmark text-jci-blue"></i> Handbook & Reference Document Management
+                    </h4>
+                    <button onclick="openAddHandbookModal()" class="px-3.5 py-1.5 bg-jci-blue hover:bg-jci-navy text-white font-bold rounded-lg text-xs transition flex items-center space-x-1.5 shadow-xs cursor-pointer">
+                        <i class="fa-solid fa-plus"></i><span>Add New Reference</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openMultiUploadHandbookModal()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs transition flex items-center space-x-1.5 shadow-xs cursor-pointer">
+                        <i class="fa-solid fa-cloud-arrow-up"></i><span>Multi-Upload Files</span>
+                    </button>
+                    <button onclick="openAddHandbookModal()" class="px-3.5 py-1.5 bg-jci-blue hover:bg-jci-navy text-white font-bold rounded-lg text-xs transition flex items-center space-x-1.5 shadow-xs cursor-pointer">
+                        <i class="fa-solid fa-plus"></i><span>Add Link Reference</span>
+                    </button>
+                </div>
+                <div id="evaluatorHandbookList" class="space-y-3"></div>
+            </div>
+        </div>
+
+        <!-- 5. TAB AUDIT KPI SUBMISSIONS -->
+        <div id="admin-subtab-kpi-audit" class="admin-subtab-content space-y-4 hidden">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div class="flex items-center justify-between border-b pb-3">
+                    <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-chart-line text-emerald-600"></i> Chapter KPI Self-Assessment Submissions
+                    </h4>
+                    <span class="text-xs text-slate-500 font-medium">Evaluator Management Desk</span>
+                </div>
+                <div id="evaluatorKpiSubmissionsList" class="space-y-3 text-xs"></div>
+            </div>
+        </div>
+
+        <!-- 6. TAB PENDING USERS -->
+        <div id="admin-subtab-pending-users" class="admin-subtab-content space-y-4 hidden">
+            <div class="bg-white p-5 rounded-xl border border-amber-200 shadow-sm space-y-3">
+                <h4 class="font-bold text-slate-800 text-xs flex items-center gap-2">
+                    <i class="fa-solid fa-user-clock text-amber-500"></i> Pending PIC Registrations Approval
+                </h4>
+                <div id="pendingUsersList" class="space-y-2 text-xs"></div>
+            </div>
+        </div>
+
+        <!-- 7. TAB AUDIT SUBMISSIONS (STANDARDS) -->
+        <div id="admin-subtab-audit" class="admin-subtab-content space-y-4 hidden">
+            <div class="bg-white p-3.5 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                <div class="flex items-center space-x-3">
+                    <label class="font-bold text-slate-700">Filter Chapter To Audit:</label>
+                    <select id="evalChapterSelect" onchange="changeChapter(this.value)" class="bg-slate-50 border rounded-lg px-2 py-1 font-semibold text-slate-800 cursor-pointer"></select>
+                </div>
+                <span class="text-slate-500 font-medium" id="evalAuditSubtitle">Showing submissions</span>
+            </div>
+
+            <div class="flex items-center space-x-2 bg-slate-100 p-1 rounded-xl w-max border border-slate-200 text-xs overflow-x-auto max-w-full">
+                <button onclick="filterAuditStatus('all')" id="audit-filter-all" class="audit-filter-btn px-3 py-1.5 font-bold rounded-lg bg-white shadow-xs text-slate-800 cursor-pointer">
+                    All
+                </button>
+                <button onclick="filterAuditStatus('pending')" id="audit-filter-pending" class="audit-filter-btn px-3 py-1.5 font-bold rounded-lg text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer">
+                    Pending Review <span id="auditCountPending" class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+                <button onclick="filterAuditStatus('approved')" id="audit-filter-approved" class="audit-filter-btn px-3 py-1.5 font-bold rounded-lg text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer">
+                    Approved <span id="auditCountApproved" class="bg-emerald-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+                <button onclick="filterAuditStatus('revision')" id="audit-filter-revision" class="audit-filter-btn px-3 py-1.5 font-bold rounded-lg text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer">
+                    Revision Requested <span id="auditCountRevision" class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+                <button onclick="filterAuditStatus('rejected')" id="audit-filter-rejected" class="audit-filter-btn px-3 py-1.5 font-bold rounded-lg text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer">
+                    Rejected <span id="auditCountRejected" class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+            </div>
+
+            <div id="evaluatorSubmissionsList" class="space-y-4"></div>
+        </div>
+
+        <!-- 8. PLACEHOLDER: PROJECT REPORT FORM BUILDER -->
+        <div id="admin-subtab-project-builder" class="admin-subtab-content space-y-4 hidden">
+            <div id="projectReportBuilderContainer" class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm"></div>
+        </div>
+
+        <!-- 9. PLACEHOLDER: AUDIT PROJECT REPORTS -->
+        <div id="admin-subtab-project-audit" class="admin-subtab-content space-y-4 hidden">
+            <div id="projectReportAuditContainer" class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm"></div>
+        </div>
+
+        <!-- 10. TAB AWARD JURY & WINNERS RECAP -->
+        <div id="admin-subtab-award-jury" class="admin-subtab-content hidden space-y-6">
+            <!-- Generator Magic Token Juri Eksternal -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+                <div>
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-indigo-700">
+                        <i class="fa-solid fa-key mr-1.5"></i> Akses Juri Eksternal (Magic Token Link Tanpa Login)
+                    </h4>
+                    <p class="text-xs text-slate-500 mt-0.5">Buat tautan unik untuk dewan juri. Juri cukup membuka tautan tersebut tanpa login untuk melihat daftar kategori award dan menilai setiap nominasi.</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs">
+                    <input type="text" id="newJuryName" placeholder="Nama Juri (mis. Senator Budi Santoso)" class="md:col-span-4 p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold">
+                    <input type="text" id="newJuryTitle" placeholder="Jabatan (mis. Past National President)" class="md:col-span-4 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    <button type="button" onclick="createNewJuryToken(this)" class="md:col-span-4 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl cursor-pointer">
+                        <i class="fa-solid fa-link mr-1"></i> Buat Tautan Token Juri
+                    </button>
+                </div>
+                <div id="juryTokensListContainer" class="divide-y divide-slate-100 text-xs"></div>
+            </div>
+
+            <!-- Panel Penilaian Admin / Juri Internal -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-trophy mr-2 text-amber-500"></i>National Convention Awards — Multi-Jury Panel</h3>
+                    <p class="text-xs text-slate-500">Penilaian panel multi-juri dan perhitungan skor tertimbang otomatis per kategori.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="loadAwardJuryPanel()"
+                        class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer">
+                        <i class="fa-solid fa-rotate-right mr-1"></i> Refresh
+                    </button>
+                </div>
+            </div>
+
+            <div id="awardJuryPoolContainer" class="space-y-4"></div>
+
+            <!-- Rekapitulasi Pemenang Top 3 -->
+            <div class="space-y-3 pt-2">
+                <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Rekapitulasi Pemenang & Top 3 Finalis (Live Ranking)</h4>
+                <div id="awardWinnersRecapContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+        </div>
+
+        <!-- 11. TAB EMAIL & REMINDER BLAST -->
+        <div id="admin-subtab-email-blast" class="admin-subtab-content hidden space-y-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-bullhorn mr-2 text-amber-500"></i>Email & In-App Reminder Blast ke Chapter PIC</h3>
+                    <p class="text-xs text-slate-500">Pilih kategori pengingat untuk melihat daftar chapter beserta email PIC yang akan menerima notifikasi sebelum dikirim.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs items-center">
+                    <select id="reminderBlastMode" onchange="loadReminderBlastPreview()" class="md:col-span-4 p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 cursor-pointer">
+                        <option value="ALL_PENDING">Semua Chapter Belum 100% / Ada Revisi</option>
+                        <option value="REVISION_ONLY">Hanya Chapter dengan Revisi Tertunda</option>
+                        <option value="LOW_EFFICIENCY">Hanya Chapter Skor < 100 pts</option>
+                    </select>
+                    <input type="text" id="reminderBlastCustomMsg" placeholder="Pesan tambahan dari National Board (opsional)..."
+                        class="md:col-span-5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    <label class="md:col-span-3 flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="reminderBlastSendEmail" checked class="rounded text-jci-blue">
+                        Kirim Juga via Email PIC
+                    </label>
+                </div>
+
+                <div id="reminderBlastPreviewBox" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-extrabold text-slate-700">Daftar Chapter Penerima (<span id="reminderPreviewCount">0</span> Chapter):</span>
+                        <div class="flex items-center gap-3">
+                            <button type="button" onclick="toggleAllBlastCheckboxes(true)" class="text-slate-600 font-bold hover:underline cursor-pointer">Pilih Semua</button>
+                            <button type="button" onclick="toggleAllBlastCheckboxes(false)" class="text-slate-600 font-bold hover:underline cursor-pointer">Hapus Centang</button>
+                            <button type="button" onclick="loadReminderBlastPreview()" class="text-jci-blue font-bold hover:underline cursor-pointer">Refresh Daftar</button>
+                        </div>
+                    </div>
+                    <div id="reminderPreviewList" class="max-h-72 overflow-y-auto divide-y divide-slate-200/70">
+                        <p class="py-2 text-slate-400">Memuat daftar penerima...</p>
+                    </div>
+                </div>
+
+                <div class="flex justify-end">
+                    <button type="button" onclick="triggerBulkReminderBlast()"
+                        class="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs rounded-xl shadow-xs cursor-pointer">
+                        <i class="fa-solid fa-paper-plane mr-1"></i> Kirim Pengingat ke Chapter Terpilih
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 12. TAB SECURITY AUDIT LOGS -->
+        <div id="admin-subtab-audit-logs" class="admin-subtab-content hidden space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-slate-900"><i class="fa-solid fa-shield-halved mr-2 text-emerald-600"></i>Security Audit Trail & Activity Log</h3>
+                        <p class="text-xs text-slate-500">Rekam jejak seluruh perubahan skor, deadline, penilaian juri, pembuatan token, pengiriman blast, dan rollover siklus.</p>
+                    </div>
+                    <select id="auditLogTypeFilter" onchange="loadSecurityAuditLogs()"
+                        class="p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-pointer">
+                        <option value="ALL">Semua Aktivitas</option>
+                        <option value="SCORE_UPDATE">SCORE_UPDATE</option>
+                        <option value="JURY_SCORE">JURY_SCORE</option>
+                        <option value="JURY_TOKEN_CREATED">JURY_TOKEN_CREATED</option>
+                        <option value="DEADLINE_CHANGE">DEADLINE_CHANGE</option>
+                        <option value="REMINDER_BLAST">REMINDER_BLAST</option>
+                        <option value="ROLLOVER">ROLLOVER</option>
+                    </select>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase">
+                                <th class="p-3">Waktu</th>
+                                <th class="p-3">Aktor</th>
+                                <th class="p-3">Tipe Aksi</th>
+                                <th class="p-3">Detail Perubahan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="auditLogsTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 13. TAB USER MANAGEMENT -->
+        <div id="admin-subtab-users" class="admin-subtab-content space-y-4 hidden">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                    <div>
+                        <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-users-gear text-jci-blue"></i> User Management
+                        </h4>
+                        <p class="text-xs text-slate-500 mt-0.5">Kelola akun NBOD, NVP, dan Chapter PIC (approval, pencabutan akses, dan penghapusan akun).</p>
+                    </div>
+                </div>
+                <div id="adminUsersManagementContainer"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include 'components/evaluator_modals.html' %}

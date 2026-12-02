@@ -4,6 +4,7 @@ from pydantic import BaseModel, EmailStr, Field, AliasChoices
 
 from app.models.models import StarCategory, SubmissionStatus, UserRole
 
+
 # ==========================================
 # 0. CHAPTER SCHEMAS
 # ==========================================
@@ -11,19 +12,23 @@ class ChapterBase(BaseModel):
     name: str
     nvp_name: Optional[str] = None
 
+
 class ChapterCreate(ChapterBase):
     pass
+
 
 class ChapterResponse(ChapterBase):
     id: Optional[int] = None
     nvp_name: Optional[str] = "Unassigned"
+    nvp_email: Optional[str] = ""
+    assigned_nvps: List[Dict[str, str]] = []
     pic_email: Optional[str] = None
     total_score: int = 0
     pending_reviews: int = 0
 
-    class Config:
-        from_attributes = True
-        
+    model_config = {"from_attributes": True}
+
+
 # ==========================================
 # 1. AUTH & USER SCHEMAS
 # ==========================================
@@ -41,7 +46,10 @@ class RegisterRequest(BaseModel):
     full_name: str
     email: EmailStr
     password: str
-    chapter_name: str
+    role: Optional[str] = "CHAPTER_USER"  # "CHAPTER_USER" (PIC), "NVP", atau "NBOD"
+    chapter_name: Optional[str] = None
+    assigned_chapters: List[str] = []
+    nbod_position: Optional[str] = None
 
 
 class LoginRequest(BaseModel):
@@ -65,6 +73,7 @@ class UserCreate(BaseModel):
     full_name: str
     role: UserRole = UserRole.CHAPTER_USER
     chapter_name: Optional[str] = None
+    assigned_chapters: List[str] = []
 
 
 class UserResponse(BaseModel):
@@ -73,6 +82,7 @@ class UserResponse(BaseModel):
     full_name: str
     role: UserRole
     chapter_name: Optional[str] = None
+    assigned_chapters: List[str] = []
 
     model_config = {"from_attributes": True}
 
@@ -170,20 +180,23 @@ class KPIFieldOptionSchema(BaseModel):
     label: str
     score: int
 
+
 class KPIFieldSchema(BaseModel):
     key: str
     label: str
     type: str = "text"
     max_score: int = 25
     description: Optional[str] = None
-    require_evidence: Optional[bool] = False  # <--- TAMBAHKAN INI
+    require_evidence: Optional[bool] = False
     options: Optional[List[KPIFieldOptionSchema]] = None
+
 
 class KPITabSchema(BaseModel):
     id: str
     title: str
     order: int = 1
     fields: List[KPIFieldSchema] = []
+
 
 class KPISubmissionCreate(BaseModel):
     chapter_name: str
@@ -198,13 +211,15 @@ class KPISubmissionCreate(BaseModel):
     branding_data: Optional[Dict[str, Any]] = None
     awarding_data: Optional[Dict[str, Any]] = None
     misc_data: Optional[Dict[str, Any]] = None
-    form_data: Optional[Dict[str, Any]] = None # Pastikan form_data juga didukung
+    form_data: Optional[Dict[str, Any]] = None
     status: Optional[str] = "Submitted"
+
 
 class KPISubmissionReview(BaseModel):
     evaluator_score: int
     evaluator_feedback: Optional[str] = None
-    status: str  # Nilai: "OK / Approved", "Needs Clarification", "Rejected", "Needs Revision"
+    status: str
+
 
 class KPISubmissionResponse(BaseModel):
     id: int
@@ -228,26 +243,27 @@ class KPISubmissionResponse(BaseModel):
 
     model_config = {"from_attributes": True}
 
-# ==========================================
-# 6. HANDBOOK SCHEMAS
-# ==========================================
 
+# ==========================================
+# 6. HANDBOOK & KPI LEADERBOARD SCHEMAS
+# ==========================================
 class KPILeaderboardEntry(BaseModel):
     rank: int
     chapter_name: str
     kpi_score: int
     status: str
     submitted_at: Optional[datetime] = None
-    
+
+
 class HandbookCreate(BaseModel):
     title: str
     description: Optional[str] = None
     file_url: str
     category: str = "Handbook"
 
+
 class HandbookResponse(HandbookCreate):
     id: int
     uploaded_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes": True}

@@ -1,5 +1,5 @@
-<!-- BILAH NAVIGASI MOBILE (Tampil di bawah header khusus layar < xl) -->
-<div class="block xl:hidden bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs flex items-center justify-between mb-4">
+<!-- BILAH NAVIGASI MOBILE (Tampil di bawah header khusus layar < lg) -->
+<div class="block lg:hidden bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs flex items-center justify-between mb-4">
     <div class="flex items-center gap-3">
         <button type="button" id="nh-mobileMenuBtn" class="w-10 h-10 bg-jci-blue hover:bg-blue-800 text-white rounded-xl flex items-center justify-center shadow-sm cursor-pointer transition">
             <i class="fa-solid fa-bars text-base"></i>
@@ -37,7 +37,7 @@
                 </button>
             </div>
 
-            <!-- Daftar Menu Vertikal di dalam Drawer -->
+            <!-- Daftar Menu Utama Vertikal di dalam Drawer -->
             <div class="space-y-1.5 text-xs font-bold">
                 <button onclick="switchTab('dashboard'); toggleMobileMenu();" id="tabBtn-dashboard-drawer" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
                     <i class="fa-solid fa-chart-pie text-jci-blue text-sm w-5 text-center"></i> Executive Dashboard
@@ -48,12 +48,10 @@
                 <button onclick="switchTab('kpi'); toggleMobileMenu();" id="tabBtn-kpi-drawer" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
                     <i class="fa-solid fa-file-lines text-emerald-600 text-sm w-5 text-center"></i> KPI Self-Assessment Form
                 </button>
-                
-                <!-- Tombol Evaluator Desk di Mobile Drawer Diberikan ID khusus dan kelas 'hidden' secara default -->
-                <button onclick="switchTab('evaluator'); toggleMobileMenu();" id="evaluatorDrawerBtn" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer hidden">
-                    <i class="fa-solid fa-clipboard-check text-amber-500 text-sm w-5 text-center"></i> Evaluator Desk
+                <button onclick="switchTab('project-reports'); toggleMobileMenu();" id="tabBtn-project-reports-drawer"
+                    class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+                    <i class="fa-solid fa-folder-open text-amber-500 text-sm w-5 text-center"></i> Project Reports & Awards
                 </button>
-
                 <button onclick="switchTab('leaderboard'); toggleMobileMenu();" id="tabBtn-leaderboard-drawer" class="w-full text-left px-3.5 py-3 rounded-2xl flex items-center gap-3 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
                     <i class="fa-solid fa-trophy text-amber-500 text-sm w-5 text-center"></i> Leaderboard
                 </button>
@@ -64,9 +62,73 @@
                     <i class="fa-solid fa-book text-slate-500 text-sm w-5 text-center"></i> Reference
                 </button>
             </div>
+
+            <!-- SECTION EVALUATOR DESK (Hanya muncul jika login sebagai Evaluator / Admin) -->
+            <div id="mobileEvaluatorDrawerSection" class="hidden pt-4 mt-4 border-t border-slate-200 space-y-3.5">
+                <div class="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center gap-2 text-amber-800">
+                    <i class="fa-solid fa-shield-halved text-xs text-amber-600"></i>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider">Evaluator Desk</span>
+                </div>
+
+                <!-- Audit & Submissions -->
+                <div class="space-y-1">
+                    <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Audit & Submissions</div>
+                    <button onclick="openEvaluatorSubTab('kpi-audit'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-chart-line text-jci-blue text-sm w-5 text-center"></i> Audit KPI
+                    </button>
+                    <button onclick="openEvaluatorSubTab('audit'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-clipboard-check text-jci-blue text-sm w-5 text-center"></i> Audit Standards
+                    </button>
+                    <button onclick="openEvaluatorSubTab('project-audit'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-trophy text-amber-500 text-sm w-5 text-center"></i> Project Reports
+                    </button>
+                    <button onclick="openEvaluatorSubTab('pending-users'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-user-clock text-amber-600 text-sm w-5 text-center"></i> Pending PICs
+                    </button>
+                </div>
+
+                <!-- Form & Criteria Setup -->
+                <div class="space-y-1">
+                    <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Form & Criteria Setup</div>
+                    <button onclick="openEvaluatorSubTab('kpi-template'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-sliders text-jci-blue text-sm w-5 text-center"></i> KPI Form Template
+                    </button>
+                    <button onclick="openEvaluatorSubTab('standards'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-list-check text-jci-blue text-sm w-5 text-center"></i> Standards Criteria
+                    </button>
+                    <button onclick="openEvaluatorSubTab('project-builder'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-hammer text-jci-blue text-sm w-5 text-center"></i> Report Form Builder
+                    </button>
+                </div>
+
+                <!-- System & Resources -->
+                <div class="space-y-1">
+                    <div class="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">System & Resources</div>
+                    <button onclick="openEvaluatorSubTab('roster'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-sitemap text-jci-blue text-sm w-5 text-center"></i> Chapter Roster
+                    </button>
+                    <button onclick="openEvaluatorSubTab('users'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-users-gear text-jci-blue text-sm w-5 text-center"></i> Users
+                    </button>
+                    <button onclick="openEvaluatorSubTab('handbooks'); toggleMobileMenu();"
+                        class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-3 cursor-pointer">
+                        <i class="fa-solid fa-book-bookmark text-jci-blue text-sm w-5 text-center"></i> Handbooks & Guides
+                    </button>
+                </div>
+            </div>
         </div>
-        <div class="pt-4 border-t border-slate-100 text-[10px] text-slate-400 text-center">
-            JCI Star Excellence Portal &copy; 2026
+
+        <div class="pt-4 mt-4 border-t border-slate-100 text-[10px] text-slate-400 text-center">
+            JCI Star Excellence Portal © 2026
         </div>
     </div>
 </div>

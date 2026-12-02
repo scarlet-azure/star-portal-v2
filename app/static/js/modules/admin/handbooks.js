@@ -171,3 +171,44 @@ export async function handleDeleteHandbook(docId) {
         alert("Gagal menghapus dokumen: " + lastErr);
     }
 }
+
+export function openMultiUploadHandbookModal() {
+    document.getElementById('multiUploadHandbookModal')?.classList.remove('hidden');
+}
+
+export async function handleMultiUploadHandbook(e) {
+    if (e) e.preventDefault();
+    const fileInput = document.getElementById('multiHbFilesInput');
+    const category = document.getElementById('multiHbCategory')?.value || 'Handbook';
+    const description = document.getElementById('multiHbDesc')?.value || '';
+    const btn = document.getElementById('btnSubmitMultiHb');
+
+    if (!fileInput || !fileInput.files.length) return;
+
+    const formData = new FormData();
+    formData.append('category', category);
+    formData.append('description', description);
+    for (let i = 0; i < fileInput.files.length; i++) {
+        formData.append('files', fileInput.files[i]);
+    }
+
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mengunggah...'; }
+
+    try {
+        const res = await fetchAPI('/admin/handbooks/multi-upload', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Gagal upload');
+
+        alert(data.message);
+        fileInput.value = '';
+        document.getElementById('multiUploadHandbookModal')?.classList.add('hidden');
+        if (typeof loadHandbooks === 'function') await loadHandbooks();
+    } catch (err) {
+        alert('Error: ' + err.message);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-upload"></i> Upload Semua File'; }
+    }
+}
+
+window.openMultiUploadHandbookModal = openMultiUploadHandbookModal;
+window.handleMultiUploadHandbook = handleMultiUploadHandbook;

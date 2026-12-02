@@ -1,0 +1,672 @@
+import os
+import json
+import secrets
+from datetime import datetime, timedelta
+from typing import Optional, Dict, Any, List
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import get_current_user_optional
+from app.models.models import (
+    User, UserRole, Chapter, NVPAssignment, Standard, Submission,
+    ProjectReportTemplate, ProjectReportSubmission,
+    AwardJuryToken, AwardJuryScore, AuditLog
+)
+from app.routers.notifications import push_notification
+from app.utils import calculate_chapter_scores, send_ticket_notification_email
+
+router = APIRouter()
+templates = Jinja2Templates(directory="app/templates")
+
+
+def record_audit_log(
+    db: Session,
+    action_type: str,
+    target_entity: str,
+    details: str,
+    user: Optional[User] = None
+):
+    """Mencatat jejak audit keamanan sistem secara non-blocking."""
+    try:
+        role_str = (
+            user.role.value if (user and hasattr(user.role, "value"))
+            else (str(user.role) if user else "ADMIN")
+        )
+        log = AuditLog(
+            actor_email=user.email if user else "system@jciindonesia.com",
+            actor_name=user.full_name if user else "National Evaluator",
+            actor_role=role_str,
+            action_type=action_type,
+            target_entity=target_entity,
+            details=details
+        )
+        db.add(log)
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"Warning audit log gagal disimpan: {e}")
+
+
+# ==========================================
+# A. MANAJEMEN TOKEN JURI EKSTERNAL (ADMIN)
+# ==========================================
+class CreateJuryTokenPayload(BaseModel):
+    judge_name: str
+    judge_title: Optional[str] = "National Award Judge"
+    allowed_category: Optional[str] = ""
+    valid_days: int = 14
+
+
+@router.get("/jury-tokens")
+def list_jury_tokens(db: Session = Depends(get_db)):
+    tokens = db.query(AwardJuryToken).order_by(AwardJuryToken.created_at.desc()).all()
+    return [
+        {
+            "id": t.id,
+            "token": t.token,
+            "judge_name": t.judge_name,
+            "judge_title": t.judge_title,
+            "allowed_category": t.allowed_category,
+            "is_active": bool(t.is_active),
+            "expires_at": t.expires_at.isoformat() if t.expires_at else None,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+        }
+        for t in tokens
+    ]
+
+
+@router.post("/jury-tokens")
+def create_jury_token(
+    payload: CreateJuryTokenPayload,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional)
+):
+    token_code = f"JRY-{secrets.token_hex(5).upper()}"
+    j_name = payload.judge_name.strip()
+    j_title = (payload.judge_title or "National Award Judge").strip()
+    j_cat = (payload.allowed_category or "").strip() or None
+
+    new_tok = AwardJuryToken(
+        token=token_code,
+        judge_name=j_name,
+        judge_title=j_title,
+        allowed_category=j_cat,
+        is_active=True,
+        expires_at=datetime.utcnow() + timedelta(days=max(1, payload.valid_days))
+    )
+    db.add(new_tok)
+    db.commit()
+    db.refresh(new_tok)
+    tok_id = new_tok.id
+
+    record_audit_log(
+        db=db,
+        action_type="JURY_TOKEN_CREATED",
+        target_entity=j_name,
+        details=f"Membuat token penjurian {token_code} (Kategori: {j_cat or 'Semua Kategori'})",
+        user=current_user
+    )
+
+    return {
+        "id": tok_id,
+        "token": token_code,
+        "judge_name": j_name,
+        "judge_title": j_title,
+        "allowed_category": j_cat,
+        "is_active": True
+    }
+
+
+@router.patch("/jury-tokens/{token_id}/toggle")
+def toggle_jury_token_status(token_id: int, db: Session = Depends(get_db)):
+    tok = db.query(AwardJuryToken).filter(AwardJuryToken.id == token_id).first()
+    if not tok:
+        raise HTTPException(status_code=404, detail="Token juri tidak ditemukan.")
+    tok.is_active = not tok.is_active
+    db.commit()
+    return {"message": f"Status token {tok.judge_name} diubah menjadi {'Aktif' if tok.is_active else 'Nonaktif'}."}
+
+
+@router.delete("/jury-tokens/{token_id}")
+def delete_jury_token(
+    token_id: int,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional)
+):
+    tok = db.query(AwardJuryToken).filter(AwardJuryToken.id == token_id).first()
+    if not tok:
+        raise HTTPException(status_code=404, detail="Token juri tidak ditemukan.")
+    j_name = tok.judge_name
+    t_code = tok.token
+    db.delete(tok)
+    db.commit()
+
+    record_audit_log(
+        db=db,
+        action_type="JURY_TOKEN_DELETED",
+        target_entity=j_name,
+        details=f"Menghapus token penjurian {t_code}.",
+        user=current_user
+    )
+    return {"message": f"Token juri {j_name} berhasil dihapus."}
+
+
+# ==========================================
+# B. PORTAL PENJURIAN KHUSUS BERBASIS TOKEN
+# ==========================================
+def _validate_jury_token(db: Session, token_str: str) -> AwardJuryToken:
+    tok = db.query(AwardJuryToken).filter(AwardJuryToken.token == token_str.strip()).first()
+    if not tok or not tok.is_active:
+        raise HTTPException(status_code=403, detail="Tautan token juri tidak valid atau sudah dinonaktifkan.")
+    if tok.expires_at and datetime.utcnow() > tok.expires_at:
+        raise HTTPException(status_code=403, detail="Masa berlaku tautan token juri telah berakhir.")
+    return tok
+
+
+class JuryScorePayload(BaseModel):
+    section_scores: Dict[str, float]  # {"Section Title": 0-100}
+    comments: Optional[str] = ""
+
+
+@router.get("/jury-portal/{token}", response_class=HTMLResponse)
+def render_jury_portal_page(token: str, request: Request, db: Session = Depends(get_db)):
+    tok = _validate_jury_token(db, token)
+    return templates.TemplateResponse(
+        request=request,
+        name="jury_portal.html",
+        context={"jury": tok}
+    )
+
+
+@router.get("/jury-portal/{token}/nominations")
+def get_token_jury_nominations(token: str, db: Session = Depends(get_db)):
+    tok = _validate_jury_token(db, token)
+
+    tpl = db.query(ProjectReportTemplate).filter(ProjectReportTemplate.is_active == True).first()
+    categories = (tpl.award_categories_json or []) if tpl else []
+    cat_map = {c.get("name"): c.get("sections", []) for c in categories if isinstance(c, dict)}
+
+    query = db.query(ProjectReportSubmission).filter(ProjectReportSubmission.apply_national_convention == True)
+    if tok.allowed_category:
+        query = query.filter(ProjectReportSubmission.award_category == tok.allowed_category)
+
+    reports = query.order_by(ProjectReportSubmission.award_category.asc(), ProjectReportSubmission.id.asc()).all()
+    output = []
+
+    for r in reports:
+        my_score = db.query(AwardJuryScore).filter(
+            AwardJuryScore.report_id == r.id,
+            AwardJuryScore.jury_token_id == tok.id
+        ).first()
+
+        answers = r.answers_json or {}
+        if isinstance(answers, str):
+            answers = json.loads(answers)
+
+        clean_answers = {k: v for k, v in answers.items() if not k.startswith("_")}
+
+        output.append({
+            "report_id": r.id,
+            "nominee_code": f"NOM-{r.id:03d}",
+            "chapter_name": r.chapter_name,
+            "project_title": r.project_title,
+            "award_category": r.award_category or "General Award",
+            "award_pitch": r.award_pitch or "",
+            "sections_rubric": cat_map.get(r.award_category, []),
+            "answers": clean_answers,
+            "my_score": {
+                "section_scores": my_score.section_scores_json if my_score else {},
+                "total_score": my_score.total_score if my_score else None,
+                "comments": my_score.comments if my_score else ""
+            }
+        })
+
+    return {
+        "judge_name": tok.judge_name,
+        "judge_title": tok.judge_title,
+        "allowed_category": tok.allowed_category or "Semua Kategori Award",
+        "nominations": output
+    }
+
+
+@router.post("/jury-portal/{token}/score/{report_id}")
+def submit_token_jury_score(
+    token: str,
+    report_id: int,
+    payload: JuryScorePayload,
+    db: Session = Depends(get_db)
+):
+    tok = _validate_jury_token(db, token)
+    report = db.query(ProjectReportSubmission).filter(ProjectReportSubmission.id == report_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Nominasi tidak ditemukan.")
+
+    tpl = db.query(ProjectReportTemplate).filter(ProjectReportTemplate.is_active == True).first()
+    categories = (tpl.award_categories_json or []) if tpl else []
+    matched_cat = next((c for c in categories if isinstance(c, dict) and c.get("name") == report.award_category), None)
+
+    weighted_total = 0.0
+    if matched_cat and matched_cat.get("sections"):
+        for sec in matched_cat["sections"]:
+            s_title = sec.get("title", "")
+            weight = float(sec.get("weight", 0))
+            raw_val = float(payload.section_scores.get(s_title, 0))
+            weighted_total += (raw_val * weight) / 100.0
+    else:
+        vals = [float(v) for v in payload.section_scores.values()]
+        weighted_total = (sum(vals) / len(vals)) if vals else 0.0
+
+    weighted_total = round(weighted_total, 2)
+
+    existing = db.query(AwardJuryScore).filter(
+        AwardJuryScore.report_id == report_id,
+        AwardJuryScore.jury_token_id == tok.id
+    ).first()
+
+    if existing:
+        existing.section_scores_json = payload.section_scores
+        existing.total_score = weighted_total
+        existing.comments = (payload.comments or "").strip()
+        existing.scored_at = datetime.utcnow()
+    else:
+        db.add(AwardJuryScore(
+            report_id=report_id,
+            jury_token_id=tok.id,
+            judge_name=f"{tok.judge_name} ({tok.judge_title})",
+            section_scores_json=payload.section_scores,
+            total_score=weighted_total,
+            comments=(payload.comments or "").strip()
+        ))
+
+    db.commit()
+
+    all_scores = [j.total_score for j in db.query(AwardJuryScore).filter(AwardJuryScore.report_id == report_id).all()]
+    report.evaluator_score = round(sum(all_scores) / len(all_scores)) if all_scores else 0
+    report.status = "Award Evaluated"
+    db.commit()
+
+    record_audit_log(
+        db=db,
+        action_type="JURY_SCORE",
+        target_entity=f"Nominasi #{report.id} ({report.award_category})",
+        details=f"Juri Token '{tok.judge_name}' memberi skor {weighted_total} pts (Panel Avg: {report.evaluator_score} pts)."
+    )
+
+    return {"message": f"Terima kasih {tok.judge_name}! Skor {weighted_total} pts berhasil disimpan."}
+
+
+# ==========================================
+# C. MULTI-JURI PANEL ADMIN & REKAP PEMENANG
+# ==========================================
+@router.get("/awards/jury-pool")
+def get_award_jury_pool(
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional)
+):
+    """Daftar nominasi Award beserta rincian skor panel juri."""
+    tpl = db.query(ProjectReportTemplate).filter(ProjectReportTemplate.is_active == True).first()
+    categories = (tpl.award_categories_json or []) if tpl else []
+    cat_map = {c.get("name"): c.get("sections", []) for c in categories if isinstance(c, dict)}
+
+    reports = db.query(ProjectReportSubmission).filter(
+        ProjectReportSubmission.apply_national_convention == True
+    ).order_by(ProjectReportSubmission.award_category.asc(), ProjectReportSubmission.id.asc()).all()
+
+    results = []
+    for r in reports:
+        jury_rows = db.query(AwardJuryScore).filter(AwardJuryScore.report_id == r.id).all()
+        my_score = next((j for j in jury_rows if current_user and j.judge_id == current_user.id), None)
+
+        scores_list = [j.total_score for j in jury_rows]
+        avg_score = round(sum(scores_list) / len(scores_list), 2) if scores_list else 0.0
+        spread = round(max(scores_list) - min(scores_list), 2) if len(scores_list) >= 2 else 0.0
+
+        answers = r.answers_json or {}
+        if isinstance(answers, str):
+            answers = json.loads(answers)
+
+        results.append({
+            "report_id": r.id,
+            "nominee_code": f"NOM-{r.id:03d}",
+            "chapter_name": r.chapter_name,
+            "project_title": r.project_title,
+            "award_category": r.award_category or "Uncategorized",
+            "award_pitch": r.award_pitch or "",
+            "sections_rubric": cat_map.get(r.award_category, []),
+            "answers": dict(answers),
+            "judge_count": len(jury_rows),
+            "avg_score": avg_score,
+            "score_spread": spread,
+            "needs_calibration": spread > 15.0,
+            "my_score": {
+                "section_scores": my_score.section_scores_json if my_score else {},
+                "total_score": my_score.total_score if my_score else None,
+                "comments": my_score.comments if my_score else ""
+            },
+            "judges_breakdown": [
+                {
+                    "judge_name": j.judge_name,
+                    "section_scores": j.section_scores_json or {},
+                    "total_score": j.total_score,
+                    "comments": j.comments or "-",
+                    "scored_at": j.scored_at.isoformat() if j.scored_at else None
+                }
+                for j in jury_rows
+            ]
+        })
+
+    return results
+
+
+@router.post("/awards/{report_id}/jury-score")
+def submit_award_jury_score(
+    report_id: int,
+    payload: JuryScorePayload,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional)
+):
+    report = db.query(ProjectReportSubmission).filter(ProjectReportSubmission.id == report_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Nominasi Award tidak ditemukan.")
+
+    judge = current_user or db.query(User).filter(User.role == UserRole.ADMIN).first()
+    if not judge:
+        raise HTTPException(status_code=401, detail="Akun juri tidak valid.")
+
+    tpl = db.query(ProjectReportTemplate).filter(ProjectReportTemplate.is_active == True).first()
+    categories = (tpl.award_categories_json or []) if tpl else []
+    matched_cat = next(
+        (c for c in categories if isinstance(c, dict) and c.get("name") == report.award_category),
+        None
+    )
+
+    weighted_total = 0.0
+    if matched_cat and matched_cat.get("sections"):
+        for sec in matched_cat["sections"]:
+            s_title = sec.get("title", "")
+            weight = float(sec.get("weight", 0))
+            raw_val = float(payload.section_scores.get(s_title, 0))
+            weighted_total += (raw_val * weight) / 100.0
+    else:
+        vals = [float(v) for v in payload.section_scores.values()]
+        weighted_total = (sum(vals) / len(vals)) if vals else 0.0
+
+    weighted_total = round(weighted_total, 2)
+
+    existing = db.query(AwardJuryScore).filter(
+        AwardJuryScore.report_id == report_id,
+        AwardJuryScore.judge_id == judge.id
+    ).first()
+
+    if existing:
+        existing.section_scores_json = payload.section_scores
+        existing.total_score = weighted_total
+        existing.comments = (payload.comments or "").strip()
+        existing.scored_at = datetime.utcnow()
+    else:
+        db.add(AwardJuryScore(
+            report_id=report_id,
+            judge_id=judge.id,
+            judge_name=judge.full_name or judge.email,
+            section_scores_json=payload.section_scores,
+            total_score=weighted_total,
+            comments=(payload.comments or "").strip()
+        ))
+
+    db.commit()
+
+    all_scores = [j.total_score for j in db.query(AwardJuryScore).filter(AwardJuryScore.report_id == report_id).all()]
+    report.evaluator_score = round(sum(all_scores) / len(all_scores)) if all_scores else 0
+    report.status = "Award Evaluated"
+    db.commit()
+
+    record_audit_log(
+        db=db,
+        action_type="JURY_SCORE",
+        target_entity=f"Nominasi #{report.id} ({report.award_category})",
+        details=f"Juri {judge.full_name} memberikan skor tertimbang {weighted_total} pts (Rata-rata panel: {report.evaluator_score} pts).",
+        user=judge
+    )
+
+    return {
+        "message": f"Skor juri ({weighted_total} pts) berhasil disimpan!",
+        "weighted_score": weighted_total,
+        "panel_avg": report.evaluator_score
+    }
+
+
+@router.get("/awards/winners-recap")
+def get_award_winners_recap(db: Session = Depends(get_db)):
+    """Rekapitulasi Pemenang & Top 3 Finalis per Kategori National Convention Awards."""
+    reports = db.query(ProjectReportSubmission).filter(
+        ProjectReportSubmission.apply_national_convention == True
+    ).all()
+
+    grouped: Dict[str, list] = {}
+    for r in reports:
+        cat = r.award_category or "General Award"
+        jury_rows = db.query(AwardJuryScore).filter(AwardJuryScore.report_id == r.id).all()
+        scores = [j.total_score for j in jury_rows]
+        avg_val = round(sum(scores) / len(scores), 2) if scores else float(r.evaluator_score or 0)
+
+        grouped.setdefault(cat, []).append({
+            "report_id": r.id,
+            "chapter_name": r.chapter_name,
+            "project_title": r.project_title,
+            "judge_count": len(jury_rows),
+            "final_score": avg_val
+        })
+
+    recap = []
+    for cat_name, items in grouped.items():
+        ranked = sorted(items, key=lambda x: x["final_score"], reverse=True)
+        for idx, item in enumerate(ranked, start=1):
+            item["rank"] = idx
+            item["predicate"] = "WINNER" if idx == 1 and item["final_score"] > 0 else ("FINALIST" if idx <= 3 and item["final_score"] > 0 else "NOMINEE")
+        recap.append({
+            "category": cat_name,
+            "total_nominees": len(ranked),
+            "rankings": ranked
+        })
+
+    return recap
+
+
+# ==========================================
+# D. PREVIEW & EKSEKUSI EMAIL BLAST TERFILTER
+# ==========================================
+def _evaluate_blast_recipients(db: Session, mode: str) -> List[dict]:
+    chapters = db.query(Chapter).order_by(Chapter.name.asc()).all()
+    recipients = []
+
+    for chap in chapters:
+        clean_c = chap.name.replace("JCI ", "").strip()
+        subs = db.query(Submission).filter(Submission.chapter_name.ilike(f"%{clean_c}%")).all()
+
+        rev_items = [
+            s.standard_id for s in subs
+            if (s.status.value if hasattr(s.status, "value") else str(s.status)).lower() in {"rejected", "revision requested", "needs revision"}
+        ]
+        scores = calculate_chapter_scores(db, chap.name)
+
+        pic_email = (chap.pic_email or "").strip()
+        if not pic_email:
+            u_pic = db.query(User).filter(
+                User.chapter_name.ilike(f"%{clean_c}%"),
+                User.role.in_([UserRole.CHAPTER_PIC, UserRole.CHAPTER_USER]),
+                User.is_approved == True
+            ).first()
+            pic_email = u_pic.email if u_pic else ""
+
+        matched = False
+        reason = ""
+
+        if mode == "REVISION_ONLY" and rev_items:
+            matched = True
+            reason = f"Ada {len(rev_items)} revisi tertunda ({', '.join(rev_items[:5])})"
+        elif mode == "LOW_EFFICIENCY" and scores["total_score"] < 100:
+            matched = True
+            reason = f"Skor {scores['total_score']} pts (Belum mencapai 100 pts)"
+        elif mode == "ALL_PENDING":
+            if rev_items or scores["total_score"] < 100:
+                matched = True
+                reason = f"Skor {scores['total_score']} pts" + (f" • {len(rev_items)} revisi" if rev_items else "")
+
+        if matched:
+            recipients.append({
+                "chapter_name": chap.name,
+                "pic_email": pic_email,
+                "has_email": bool(pic_email),
+                "total_score": scores["total_score"],
+                "revision_count": len(rev_items),
+                "reason": reason
+            })
+
+    return recipients
+
+
+@router.get("/reminders/preview")
+def preview_reminder_blast(mode: str = "ALL_PENDING", db: Session = Depends(get_db)):
+    """Mengembalikan daftar exact chapter & email yang akan dikirimi blast sesuai mode."""
+    return _evaluate_blast_recipients(db, mode)
+
+
+class ReminderBlastPayload(BaseModel):
+    mode: str = "ALL_PENDING"
+    custom_message: Optional[str] = ""
+    send_email: bool = False
+    selected_chapters: Optional[List[str]] = None
+
+
+@router.post("/reminders/blast")
+def send_bulk_reminder_blast(
+    payload: ReminderBlastPayload,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional)
+):
+    """Mengirim pengingat massal (In-App + opsional Email) ke Chapter terpilih."""
+    candidates = _evaluate_blast_recipients(db, payload.mode)
+    if payload.selected_chapters is not None:
+        selected_set = {c.strip().lower() for c in payload.selected_chapters}
+        candidates = [c for c in candidates if c["chapter_name"].strip().lower() in selected_set]
+
+    notified_chapters = []
+    emailed_count = 0
+
+    for item in candidates:
+        full_msg = f"{item['reason']}. {payload.custom_message or ''}".strip()
+        push_notification(
+            db=db,
+            target_role="CHAPTER",
+            chapter_name=item["chapter_name"],
+            notif_type="deadline",
+            title=f"Pengingat Nasional: Evaluasi {item['chapter_name']}",
+            message=full_msg,
+            link_tab="standards"
+        )
+        notified_chapters.append(item["chapter_name"])
+
+        if payload.send_email and item["pic_email"]:
+            background_tasks.add_task(
+                send_ticket_notification_email,
+                to_emails=[item["pic_email"]],
+                ticket_code="REMINDER-2026",
+                chapter_name=item["chapter_name"],
+                sender_name="JCI Indonesia National Evaluator Desk",
+                category="Official Reminder",
+                subject=f"Pengingat Progres 100% Efficiency & KPI - {item['chapter_name']}",
+                message_text=full_msg,
+                is_reply=False
+            )
+            emailed_count += 1
+
+    record_audit_log(
+        db=db,
+        action_type="REMINDER_BLAST",
+        target_entity=f"{len(notified_chapters)} Chapters ({payload.mode})",
+        details=f"In-App Notif: {len(notified_chapters)} chapter, Email terkirim: {emailed_count} ({', '.join(notified_chapters) or '-'})",
+        user=current_user
+    )
+
+    return {
+        "message": f"Berhasil mengirim {len(notified_chapters)} notifikasi in-app dan {emailed_count} email pengingat!",
+        "chapters": notified_chapters
+    }
+
+
+# ==========================================
+# E. NVP WEEKLY SUPERVISION DIGEST
+# ==========================================
+@router.get("/nvp/weekly-digest")
+def get_nvp_weekly_digest(
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional)
+):
+    """Scorecard mingguan untuk NVP: membandingkan chapter binaan vs rata-rata nasional."""
+    all_chapters = db.query(Chapter).all()
+    all_scores = []
+    chap_metrics = {}
+
+    for c in all_chapters:
+        sc = calculate_chapter_scores(db, c.name)
+        all_scores.append(sc["total_score"])
+        clean_c = c.name.replace("JCI ", "").strip().lower()
+        subs = db.query(Submission).filter(Submission.chapter_name.ilike(f"%{clean_c}%")).all()
+        revisions = sum(
+            1 for s in subs
+            if (s.status.value if hasattr(s.status, "value") else str(s.status)).lower() in {"rejected", "revision requested", "needs revision"}
+        )
+        pending = sum(
+            1 for s in subs
+            if (s.status.value if hasattr(s.status, "value") else str(s.status)).lower() == "pending"
+        )
+        chap_metrics[clean_c] = {
+            "chapter_name": c.name,
+            "nvp_name": c.nvp_name or "Unassigned",
+            "total_score": sc["total_score"],
+            "qualified_stars": sc["qualified_stars"],
+            "efficiency_band": sc["efficiency_band"],
+            "pending_count": pending,
+            "revision_count": revisions
+        }
+
+    national_avg = round(sum(all_scores) / len(all_scores), 1) if all_scores else 0.0
+
+    supervised = list(chap_metrics.values())
+    if current_user and current_user.role == UserRole.NVP:
+        allowed = [a.chapter_name.replace("JCI ", "").strip().lower() for a in current_user.nvp_assignments]
+        if not allowed and current_user.full_name:
+            allowed = [
+                k for k, v in chap_metrics.items()
+                if current_user.full_name.strip().lower() in (v["nvp_name"] or "").lower()
+            ]
+        supervised = [chap_metrics[k] for k in allowed if k in chap_metrics]
+
+    supervised.sort(key=lambda x: x["total_score"])
+    sup_avg = round(sum(x["total_score"] for x in supervised) / len(supervised), 1) if supervised else 0.0
+
+    return {
+        "national_avg_score": national_avg,
+        "supervised_avg_score": sup_avg,
+        "chapters": supervised
+    }
+
+
+# ==========================================
+# F. SECURITY AUDIT TRAIL LOGS
+# ==========================================
+@router.get("/audit-logs")
+def get_security_audit_logs(
+    action_type: Optional[str] = None,
+    limit: int = 80,
+    db: Session = Depends(get_db)
+):
+    query = db.query(AuditLog)
+    if action_type and action_type.upper() != "ALL":
+        query = query.filter(AuditLog.action_type == action_type.upper())
+    return query.order_by(AuditLog.created_at.desc()).limit(limit).all()

@@ -12,6 +12,7 @@ from app.schemas.schemas import (
     KPISubmissionResponse,
     KPISubmissionReview,
 )
+from app.routers.notifications import push_notification
 
 router = APIRouter(prefix="/kpi", tags=["KPI Self-Assessment"])
 
@@ -51,8 +52,6 @@ def update_kpi_schema(payload: Any = Body(...)):
     """
     try:
         os.makedirs(os.path.dirname(SCHEMA_FILE_PATH), exist_ok=True)
-
-        # Ekstrak data jika payload terbungkus atribut "schema"
         data_to_save = payload.get("schema", payload) if isinstance(payload, dict) else payload
 
         with open(SCHEMA_FILE_PATH, "w", encoding="utf-8") as f:
@@ -75,14 +74,12 @@ def update_kpi_template_field(field_key: str, payload: Dict[str, Any] = Body(...
     if isinstance(schema, list):
         for item in schema:
             if isinstance(item, dict):
-                # Struktur nested tab (fields[])
                 if "fields" in item and isinstance(item["fields"], list):
                     for f in item["fields"]:
                         if f.get("key") == field_key:
                             f.update(payload)
                             updated = True
                             break
-                # Struktur flat field
                 elif item.get("key") == field_key:
                     item.update(payload)
                     updated = True
@@ -123,6 +120,7 @@ def submit_or_update_kpi(payload: KPISubmissionCreate, db: Session = Depends(get
     ).first()
 
     data_dict = payload.model_dump(exclude_unset=True)
+    status_str = str(data_dict.get("status", "Submitted")).strip()
 
     if existing:
         for key, val in data_dict.items():
@@ -130,13 +128,28 @@ def submit_or_update_kpi(payload: KPISubmissionCreate, db: Session = Depends(get
         existing.submitted_at = datetime.now()
         db.commit()
         db.refresh(existing)
-        return existing
+        target_sub = existing
     else:
         new_sub = KPISubmission(**data_dict)
         db.add(new_sub)
         db.commit()
         db.refresh(new_sub)
-        return new_sub
+        target_sub = new_sub
+
+    # Kirim notifikasi ke Admin hanya jika chapter benar-benar Submit (bukan simpan Draft)
+    if status_str.lower() != "draft":
+        push_notification(
+            db=db,
+            target_role="ADMIN",
+            chapter_name=payload.chapter_name,
+            notif_type="submission",
+            title=f"Pengajuan KPI {payload.year} - {payload.chapter_name}",
+            message=f"Chapter {payload.chapter_name} telah mengirimkan formulir KPI Self-Assessment untuk diaudit.",
+            link_tab="evaluator"
+        )
+
+    return target_sub
+
 
 @router.post("/upload-evidence")
 async def upload_kpi_evidence_files(files: List[UploadFile] = File(default=[])):
@@ -150,7 +163,8 @@ async def upload_kpi_evidence_files(files: List[UploadFile] = File(default=[])):
                 f.write(await file.read())
             uploaded_urls.append(f"/{file_path}")
     return {"urls": uploaded_urls}
-    
+
+
 # ==========================================
 # 3. ADMIN EVALUATOR AUDIT & REVIEWS
 # ==========================================
@@ -179,4 +193,18 @@ def review_kpi_submission(
 
     db.commit()
     db.refresh(sub)
+
+    status_lower = (sub.status or "").lower()
+    is_rejected_or_rev = any(k in status_lower for k in ["reject", "revis", "decline"])
+
+    push_notification(
+        db=db,
+        target_role="CHAPTER",
+        chapter_name=sub.chapter_name,
+        notif_type="revision" if is_rejected_or_rev else "approved",
+        title=f"Hasil Audit KPI {sub.year}: {sub.status} ({sub.evaluator_score} pts)",
+        message=sub.evaluator_feedback or f"Formulir KPI Self-Assessment {sub.year} milik {sub.chapter_name} telah dinilai oleh Evaluator.",
+        link_tab="kpi"
+    )
+
     return sub
