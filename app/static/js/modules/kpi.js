@@ -4,6 +4,64 @@ let activeKpiTemplateSchema = [];
 let kpiEvidenceFilesMap = {}; // Menyimpan array URL file yang diupload per fieldKey
 let subInputOptionsRegistry = {}; // Menyimpan daftar opsi untuk paired_list
 
+const KPI_ASPECT_FAQ_GUIDES = [
+    {
+        match: ['member', 'keanggotaan', 'lbod'],
+        tips: 'Pastikan daftar anggota aktif, bukti pelunasan dues nasional/internasional, dan tautan database anggota dapat diakses (Anyone with the link can view).',
+        faq: 'Jika masih ada anggota baru dalam proses deklarasi JCI.cc, lampirkan bukti pembayaran/invoice resmi dari JCI Indonesia.'
+    },
+    {
+        match: ['legal', 'legalitas', 'ad/art', 'npwp'],
+        tips: 'Kumpulkan seluruh dokumen legalitas chapter (AD/ART, Akta, SK Kemenkumham, NPWP, Rekening Bank, Laporan Keuangan) dalam 1 folder Google Drive terstruktur.',
+        faq: 'Dokumen yang sedang dalam proses perpanjangan tetap dapat dilampirkan tanda terima pengurusan resminya.'
+    },
+    {
+        match: ['poa', 'plan of action', 'strategic'],
+        tips: 'Lampirkan dokumen POA tahun berjalan yang sudah disahkan serta ringkasan realisasi program terhadap target awal tahun.',
+        faq: 'Persentase ketercapaian POA dihitung berdasarkan program terlaksana dibagi total rencana program yang disetujui.'
+    },
+    {
+        match: ['impact', 'community', 'project'],
+        tips: 'Sertakan dokumentasi foto kegiatan, laporan dampak terukur (jumlah penerima manfaat/mitra), dan tautan Project Report bila ada.',
+        faq: 'Program kolaborasi lintas chapter tetap dapat diklaim selama mencantumkan peran dan kontribusi chapter secara jelas.'
+    },
+    {
+        match: ['skill', 'training', 'trainer'],
+        tips: 'Cantumkan daftar pelatihan resmi JCI (JCI Impact, JCI Achieve, dll.), tanggal pelaksanaan, daftar hadir peserta, dan nama Certified Trainer.',
+        faq: 'Sertifikat atau daftar hadir digital dari panitia penyelenggara wajib dilampirkan sebagai bukti.'
+    },
+    {
+        match: ['national', 'natcon', 'apdc', 'event'],
+        tips: 'Lampirkan bukti registrasi delegasi resmi atau SK/laporan kepanitiaan apabila chapter menjadi tuan rumah event nasional.',
+        faq: 'Nama delegasi yang diklaim harus terdaftar sebagai anggota resmi chapter pada periode berjalan.'
+    },
+    {
+        match: ['international', 'aspac', 'world congress'],
+        tips: 'Gunakan bukti konfirmasi registrasi resmi JCI.cc atau sertifikat kehadiran event internasional dalam 1 file PDF / folder Drive.',
+        faq: 'Delegasi yang hadir secara penuh sesuai daftar registrasi resmi JCI.cc berhak mendapatkan poin penuh.'
+    },
+    {
+        match: ['brand', 'pr', 'media', 'website', 'socmed'],
+        tips: 'Pastikan tautan website aktif, akun media sosial resmi chapter, dan kliping liputan media/press release dapat dibuka tanpa login khusus.',
+        faq: 'Gunakan logo resmi JCI Indonesia & JCI sesuai panduan identitas merek (Brand Guidelines).'
+    },
+    {
+        match: ['award', 'awarding'],
+        tips: 'Cantumkan daftar penghargaan lokal maupun pengajuan nominasi JCI Indonesia Awards / ASPAC Awards beserta bukti submit.',
+        faq: 'Project Report yang sudah disubmit di menu Project Reports & Awards dapat ditautkan kembali di aspek ini.'
+    }
+];
+
+function getAspectFaqHelper(tabTitle = '', tabIdx = 0) {
+    const low = String(tabTitle || '').toLowerCase();
+    const matched = KPI_ASPECT_FAQ_GUIDES.find(g => g.match.some(k => low.includes(k)));
+    if (matched) return matched;
+    return {
+        tips: `Lengkapi seluruh kriteria pada Aspek #${tabIdx + 1} (${tabTitle}) dan pastikan tautan bukti Google Drive terbuka untuk Evaluator.`,
+        faq: 'Gunakan tombol "Simpan Draft" kapan saja untuk menyimpan progres sementara sebelum menekan "Submit Final".'
+    };
+}
+
 export async function renderDynamicKpiForm() {
     const navContainer = document.getElementById('dynamicKpiTabNav');
     const formContainer = document.getElementById('dynamicKpiTabContainer');
@@ -31,12 +89,10 @@ export async function renderDynamicKpiForm() {
 
         const tabs = activeKpiTemplateSchema;
 
-        // Buat string HTML untuk options dropdown
-        const optionsHtml = tabs.map((tab, idx) => 
+        const optionsHtml = tabs.map((tab, idx) =>
             `<option value="${idx}" class="text-slate-900 bg-white font-bold">Aspek #${idx + 1}: ${tab.title || tab.id}</option>`
         ).join('');
 
-        // Buat string HTML untuk tombol desktop
         const buttonsHtml = tabs.map((tab, idx) => {
             return `
                 <button type="button" 
@@ -53,7 +109,6 @@ export async function renderDynamicKpiForm() {
         }).join('');
 
         navContainer.innerHTML = `
-            <!-- Tampilan Dropdown Khusus Layar di bawah XL (< xl) -->
             <div class="block xl:hidden w-full mb-4">
                 <div class="bg-gradient-to-r from-slate-900 to-emerald-900 p-3.5 rounded-2xl shadow-md border border-white/10 space-y-1.5">
                     <label class="block font-extrabold text-emerald-400 uppercase tracking-wider text-[10px] flex items-center gap-1.5">
@@ -70,21 +125,39 @@ export async function renderDynamicKpiForm() {
                 </div>
             </div>
 
-            <!-- Tampilan Tombol Tab Mendatar Berkelompok Rapi untuk Desktop (xl ke atas) -->
             <div class="hidden xl:flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 w-full">
                 ${buttonsHtml}
             </div>
         `;
-      
+
         formContainer.innerHTML = tabs.map((tab, idx) => {
             const fieldsHtml = (tab.fields || []).map(field => renderSingleKpiField(field)).join('');
+            const guide = getAspectFaqHelper(tab.title || tab.id, idx);
+            const aspectMaxPts = (tab.fields || []).reduce((acc, f) => acc + Number(f.max_score || f.max_points || f.weight || 0), 0);
 
             return `
                 <div id="kpi-dyn-content-${idx}" class="dynamic-kpi-tab-content space-y-4 ${idx === 0 ? '' : 'hidden'}">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                        <h3 class="font-extrabold text-sm text-slate-800">${tab.title || tab.id}</h3>
-                        <span class="text-[10px] font-bold text-slate-400 uppercase">Aspect #${idx + 1} of ${tabs.length}</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                        <div>
+                            <h3 class="font-extrabold text-sm text-slate-800">${tab.title || tab.id}</h3>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase">Aspect #${idx + 1} of ${tabs.length}${aspectMaxPts > 0 ? ` • Max ${aspectMaxPts} pts` : ''}</span>
+                        </div>
+                        <button type="button" onclick="toggleKpiAspectFaq(${idx})"
+                            class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-extrabold cursor-pointer inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle-question text-sky-600"></i> Panduan & FAQ Aspek
+                        </button>
                     </div>
+
+                    <div id="kpi-aspect-faq-${idx}" class="hidden p-3.5 rounded-2xl bg-sky-50/80 border border-sky-200 text-xs space-y-1.5">
+                        <div class="font-extrabold text-sky-950 flex items-center gap-1.5">
+                            <i class="fa-solid fa-lightbulb text-amber-500"></i> Panduan Pengisian & Bukti:
+                        </div>
+                        <p class="text-slate-700 leading-relaxed">${guide.tips}</p>
+                        <div class="pt-1 text-[11px] text-sky-900">
+                            <strong>FAQ Evaluator:</strong> ${guide.faq}
+                        </div>
+                    </div>
+
                     <div class="grid grid-cols-1 gap-4">
                         ${fieldsHtml || '<p class="text-xs text-slate-400 italic">Belum ada field kriteria pada tab ini.</p>'}
                     </div>
@@ -100,6 +173,12 @@ export async function renderDynamicKpiForm() {
     }
 }
 
+export function toggleKpiAspectFaq(idx) {
+    const el = document.getElementById(`kpi-aspect-faq-${idx}`);
+    if (el) el.classList.toggle('hidden');
+}
+window.toggleKpiAspectFaq = toggleKpiAspectFaq;
+
 function buildOptionsHtml(options = [], selectedVal = '') {
     return `<option value="">-- Pilih Opsi --</option>` + (options || []).map(opt => {
         const optVal = opt.label || opt.value || opt;
@@ -114,8 +193,8 @@ function renderSubInputElement(fieldKey, subInput, index, totalSubInputs) {
     const subKey = totalSubInputs === 1 ? fieldKey : `${fieldKey}__${subId}`;
     const type = subInput.type || 'text';
     const placeholderText = subInput.label || 'Masukkan isian...';
-    const subLabelHtml = subInput.label 
-        ? `<label class="block font-bold text-[11px] text-slate-600 mb-1">${subInput.label}</label>` 
+    const subLabelHtml = subInput.label
+        ? `<label class="block font-bold text-[11px] text-slate-600 mb-1">${subInput.label}</label>`
         : '';
 
     subInputOptionsRegistry[subKey] = subInput.options || [];
@@ -230,7 +309,7 @@ function renderSingleKpiField(field) {
             <div class="mt-3 pt-3 border-t border-slate-200/80 space-y-2.5 bg-slate-50/70 p-3 rounded-xl border">
                 <div class="flex items-center justify-between">
                     <span class="text-[11px] font-extrabold text-slate-700 flex items-center gap-1.5">
-                        <i class="fa-solid fa-paperclip text-jci-blue"></i> Lampiran Bukti Pendukung (Bisa Banyak Link & Banyak File)
+                        <i class="fa-solid fa-paperclip text-jci-blue"></i> Lampiran Bukti Pendukung (Wajib Minimal 1 Link atau File)
                     </span>
                     <div class="flex items-center gap-1.5">
                         <button type="button" onclick="addKpiEvidenceLinkRow('${key}')" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-jci-blue rounded-lg font-bold text-[10px] transition cursor-pointer">
@@ -243,14 +322,12 @@ function renderSingleKpiField(field) {
                     </div>
                 </div>
 
-                <!-- Daftar Input Link URL Bukti -->
                 <div id="kpi_ev_links_container_${key}" class="space-y-1.5">
                     <div class="flex items-center gap-2 kpi-ev-link-row">
                         <input type="text" data-ev-link-key="${key}" placeholder="Tautan Google Drive / Dokumen (misal: drive.google.com/...)" class="kpi-ev-link-input w-full p-2 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-jci-blue">
                     </div>
                 </div>
 
-                <!-- Daftar Berkas yang Sudah Terupload -->
                 <div id="kpi_ev_files_list_${key}" class="space-y-1"></div>
             </div>
         `;
@@ -428,7 +505,7 @@ window.removeKpiDynamicRow = removeKpiDynamicRow;
 export function switchDynamicKpiTab(targetIdx) {
     const idx = parseInt(targetIdx, 10);
     document.querySelectorAll('.dynamic-kpi-tab-content').forEach(el => el.classList.add('hidden'));
-    
+
     document.querySelectorAll('.dynamic-kpi-tab-btn').forEach((btn, bIdx) => {
         if (bIdx === idx) {
             btn.className = "dynamic-kpi-tab-btn px-3.5 py-2 font-bold text-xs rounded-xl transition whitespace-nowrap cursor-pointer bg-emerald-600 text-white shadow-xs";
@@ -454,7 +531,7 @@ function attachDynamicKpiCalculations() {
 
 export function collectKpiFormData() {
     const formData = {};
-    
+
     document.querySelectorAll('.kpi-dynamic-input').forEach(input => {
         const key = input.getAttribute('data-key') || input.name || input.id.replace('kpi_', '');
         if (key) formData[key] = input.value || '';
@@ -511,6 +588,147 @@ export function collectKpiFormData() {
     });
 
     return formData;
+}
+
+export function validateKpiCompleteness() {
+    const formData = collectKpiFormData();
+    const missingItems = [];
+    const missingEvidenceItems = [];
+    let totalFields = 0;
+    let filledFields = 0;
+
+    (activeKpiTemplateSchema || []).forEach((tab, tabIdx) => {
+        const tabTitle = tab.title || tab.id || `Aspek #${tabIdx + 1}`;
+        (tab.fields || []).forEach(field => {
+            totalFields += 1;
+            const key = field.key || field.id;
+            const label = field.label || field.title || key;
+            const subInputs = (Array.isArray(field.sub_inputs) && field.sub_inputs.length > 0)
+                ? field.sub_inputs
+                : [{ id: 'part_1', type: field.type || 'text' }];
+
+            let hasAnyAnswer = false;
+            subInputs.forEach((si, sIdx) => {
+                const subKey = subInputs.length === 1 ? key : `${key}__${si.id || `part_${sIdx + 1}`}`;
+                const val = formData[subKey];
+                if (Array.isArray(val) && val.length > 0) hasAnyAnswer = true;
+                else if (val && typeof val === 'object' && (val.text || val.option)) hasAnyAnswer = true;
+                else if (typeof val === 'string' && val.trim() !== '') hasAnyAnswer = true;
+                else if (typeof val === 'number' && !isNaN(val)) hasAnyAnswer = true;
+            });
+
+            if (hasAnyAnswer) {
+                filledFields += 1;
+            } else {
+                missingItems.push({ tabIdx, tabTitle, label });
+            }
+
+            if (field.require_evidence && hasAnyAnswer) {
+                const links = Array.isArray(formData[`${key}_evidence`]) ? formData[`${key}_evidence`] : [];
+                const files = Array.isArray(formData[`${key}_evidence_files`]) ? formData[`${key}_evidence_files`] : [];
+                if (links.length === 0 && files.length === 0) {
+                    missingEvidenceItems.push({ tabIdx, tabTitle, label });
+                }
+            }
+        });
+    });
+
+    return { totalFields, filledFields, missingItems, missingEvidenceItems };
+}
+
+function openKpiValidationSummaryModal(report, onProceedSubmit) {
+    document.getElementById('kpiCompletenessModal')?.remove();
+
+    const pct = report.totalFields > 0 ? Math.round((report.filledFields / report.totalFields) * 100) : 100;
+    const hasMissingEv = report.missingEvidenceItems.length > 0;
+    const hasMissingFields = report.missingItems.length > 0;
+
+    const evListHtml = hasMissingEv ? `
+        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-1.5">
+            <div class="font-extrabold text-rose-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-paperclip"></i> Bukti Wajib Belum Dilampirkan (${report.missingEvidenceItems.length}):
+            </div>
+            <ul class="space-y-1 max-h-28 overflow-y-auto text-[11px] text-rose-700">
+                ${report.missingEvidenceItems.map(item => `
+                    <li class="flex items-center justify-between gap-2">
+                        <span class="truncate">• <strong>[${item.tabTitle}]</strong> ${item.label}</span>
+                        <button type="button" onclick="document.getElementById('kpiCompletenessModal')?.remove(); switchDynamicKpiTab(${item.tabIdx});"
+                            class="px-2 py-0.5 rounded bg-rose-200/80 hover:bg-rose-300 text-rose-900 font-bold shrink-0 cursor-pointer">
+                            Lengkapi
+                        </button>
+                    </li>
+                `).join('')}
+            </ul>
+        </div>
+    ` : '';
+
+    const missingListHtml = hasMissingFields ? `
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
+            <div class="font-extrabold text-amber-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-triangle-exclamation"></i> Kriteria Masih Kosong (${report.missingItems.length}):
+            </div>
+            <ul class="space-y-1 max-h-32 overflow-y-auto text-[11px] text-amber-800">
+                ${report.missingItems.map(item => `
+                    <li class="flex items-center justify-between gap-2">
+                        <span class="truncate">• <strong>[${item.tabTitle}]</strong> ${item.label}</span>
+                        <button type="button" onclick="document.getElementById('kpiCompletenessModal')?.remove(); switchDynamicKpiTab(${item.tabIdx});"
+                            class="px-2 py-0.5 rounded bg-amber-200/80 hover:bg-amber-300 text-amber-950 font-bold shrink-0 cursor-pointer">
+                            Isi
+                        </button>
+                    </li>
+                `).join('')}
+            </ul>
+        </div>
+    ` : '';
+
+    const modal = document.createElement('div');
+    modal.id = 'kpiCompletenessModal';
+    modal.className = 'fixed inset-0 z-[9999] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4';
+    modal.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-5 space-y-4 text-xs">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-extrabold uppercase">
+                        Checklist Kelengkapan KPI
+                    </span>
+                    <h4 class="text-sm font-extrabold text-slate-900 mt-1">
+                        Keterisian Borang: ${report.filledFields} / ${report.totalFields} Kriteria (${pct}%)
+                    </h4>
+                </div>
+                <button type="button" onclick="document.getElementById('kpiCompletenessModal')?.remove()"
+                    class="text-slate-400 hover:text-slate-700 p-1 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+
+            ${evListHtml}
+            ${missingListHtml}
+
+            <p class="text-slate-600 leading-relaxed">
+                ${hasMissingEv
+                    ? 'Terdapat kriteria terisi yang mewajibkan lampiran bukti. Disarankan melengkapi bukti terlebih dahulu agar tidak diminta revisi oleh Evaluator.'
+                    : 'Anda tetap dapat mengirim pengajuan sekarang atau melengkapi kriteria yang masih kosong.'}
+            </p>
+
+            <div class="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" id="btnCancelKpiSubmitCheck"
+                    class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">
+                    Kembali & Lengkapi
+                </button>
+                <button type="button" id="btnProceedKpiSubmitCheck"
+                    class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer">
+                    Tetap Submit Sekarang
+                </button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById('btnCancelKpiSubmitCheck')?.addEventListener('click', () => modal.remove());
+    document.getElementById('btnProceedKpiSubmitCheck')?.addEventListener('click', async () => {
+        modal.remove();
+        await onProceedSubmit?.();
+    });
 }
 
 export function calculateKpiScoresBreakdown() {
@@ -644,6 +862,13 @@ export async function handleSaveDraftKpi(e) {
 
 export async function handleSubmitKpiForm(e) {
     if (e) e.preventDefault();
+    const report = validateKpiCompleteness();
+    if (report.missingEvidenceItems.length > 0 || report.missingItems.length > 0) {
+        openKpiValidationSummaryModal(report, async () => {
+            await submitKpiPayload('Submitted');
+        });
+        return;
+    }
     await submitKpiPayload('Submitted');
 }
 
@@ -748,7 +973,6 @@ export async function loadExistingKpiSubmission() {
             totalEl.textContent = `${sub.evaluator_score || 0} pts`;
         }
 
-        // Kunci form KPI jika sudah OK / Approved (kecuali Admin)
         const currentRole = window.state?.currentRole || localStorage.getItem('jci_role') || '';
         const isAdmin = currentRole === 'ADMIN' || currentRole === 'UserRole.ADMIN';
         if (sub.status === 'OK / Approved' && !isAdmin) {
@@ -771,3 +995,4 @@ export async function loadExistingKpiSubmission() {
 window.renderDynamicKpiForm = renderDynamicKpiForm;
 window.handleSaveDraftKpi = handleSaveDraftKpi;
 window.handleSubmitKpiForm = handleSubmitKpiForm;
+window.validateKpiCompleteness = validateKpiCompleteness;

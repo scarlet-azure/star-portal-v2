@@ -3,9 +3,35 @@ import { state, isAdminRole, isNvpRole, isNbodRole, isReadOnlyObserverRole, appl
 
 const loadedTabState = {};
 const ACTIVE_MAIN_TAB_KEY = 'jci_active_main_tab';
+let kpiFormDirty = false;
+let kpiDirtyListenerBound = false;
 
 export function resetTabCache() {
     Object.keys(loadedTabState).forEach(k => delete loadedTabState[k]);
+}
+
+function bindKpiDirtyWatcher() {
+    if (kpiDirtyListenerBound) return;
+    const kpiTab = document.getElementById('tab-kpi');
+    if (!kpiTab) return;
+
+    const markDirty = () => {
+        if (!isReadOnlyObserverRole()) {
+            kpiFormDirty = true;
+        }
+    };
+    kpiTab.addEventListener('input', markDirty);
+    kpiTab.addEventListener('change', markDirty);
+    kpiDirtyListenerBound = true;
+}
+
+function confirmDiscardKpiChangesIfNeeded() {
+    if (!kpiFormDirty || isReadOnlyObserverRole()) return true;
+    const ok = confirm('Ada perubahan pada Form KPI Self-Assessment yang belum disimpan. Lanjutkan tanpa menyimpan?');
+    if (ok) {
+        kpiFormDirty = false;
+    }
+    return ok;
 }
 
 // ==========================================
@@ -77,7 +103,6 @@ export async function loadChapters() {
 export function applyReadOnlyModeForNVP() {
     const isObserver = isReadOnlyObserverRole();
 
-    // Tambahkan / hapus badge Read-Only di menu navigasi samping & drawer untuk NBOD/NVP
     const readOnlyTabIds = ['standards', 'kpi', 'project-reports'];
     readOnlyTabIds.forEach(tId => {
         [`tabBtn-${tId}`, `tabBtn-${tId}-nav`, `tabBtn-${tId}-drawer`].forEach(btnId => {
@@ -121,6 +146,7 @@ export function applyReadOnlyModeForNVP() {
 }
 
 export async function restoreActiveTab() {
+    bindKpiDirtyWatcher();
     const savedTab = localStorage.getItem(ACTIVE_MAIN_TAB_KEY);
     if (!savedTab || savedTab === 'dashboard') {
         applyReadOnlyModeForNVP();
@@ -158,6 +184,13 @@ export function closeMobileMenuIfOpen() {
 // 2. SWITCH TAB UTAMA PORTAL (ON-DEMAND LAZY LOAD)
 // ==========================================
 export async function switchTab(tabId, subTab = null) {
+    bindKpiDirtyWatcher();
+
+    const currentTabEl = document.querySelector('.tab-content:not(.hidden)');
+    if (currentTabEl && currentTabEl.id === 'tab-kpi' && tabId !== 'kpi') {
+        if (!confirmDiscardKpiChangesIfNeeded()) return;
+    }
+
     if (tabId === 'evaluator' && !isAdminRole()) {
         alert("Evaluator Portal hanya dapat diakses oleh National Admin.");
         return;
@@ -274,6 +307,15 @@ export function closeNewTicketModal() {
 // 3. CHANGE CHAPTER HANDLER
 // ==========================================
 export function changeChapter(chap) {
+    if (!chap || chap === state.currentChapter) return;
+    if (!confirmDiscardKpiChangesIfNeeded()) {
+        ['chapterSelect', 'headerChapterSelect'].forEach(elId => {
+            const el = document.getElementById(elId);
+            if (el && state.currentChapter) el.value = state.currentChapter;
+        });
+        return;
+    }
+
     state.currentChapter = chap;
     localStorage.setItem('jci_chapter', chap);
     resetTabCache();
@@ -393,6 +435,7 @@ export async function loadChapterKpiFormData() {
             if (data.misc_data.nvp_rating && document.getElementById('kpi_misc_nvp_rating')) document.getElementById('kpi_misc_nvp_rating').value = data.misc_data.nvp_rating;
         }
 
+        kpiFormDirty = false;
         applyReadOnlyModeForNVP();
     } catch (err) {
         console.error("Gagal memuat draft KPI form:", err);
@@ -476,6 +519,7 @@ async function sendKpiFormData(statusVal) {
         const result = await res.json();
         if (!res.ok) throw new Error(result.detail || "Gagal menyimpan data KPI");
 
+        kpiFormDirty = false;
         if (statusVal === 'Draft') {
             alert("Draft Formulir KPI Self-Assessment berhasil disimpan!");
         } else {
@@ -508,6 +552,8 @@ export function handleKPISubmit(e) {
 // 7. EVENT LISTENER OTOMATIS UNTUK MOBILE DRAWER
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
+    bindKpiDirtyWatcher();
+
     const btn = document.getElementById('nh-mobileMenuBtn');
     const drawer = document.getElementById('mobileDrawer');
     const closeBtn = document.getElementById('closeMobileMenu');

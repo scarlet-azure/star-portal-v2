@@ -11,7 +11,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user_optional
 from app.core.timezone import now_wib_naive
 from app.models.models import (
-    User, UserRole, NVPAssignment, Chapter, SupportTicket, TicketMessage
+    User, UserRole, NVPAssignment, Chapter, SupportTicket, TicketMessage, AuditLog
 )
 from app.utils import send_ticket_notification_email
 from app.routers.notifications import push_notification
@@ -186,6 +186,28 @@ def get_ticket_detail(
         if clean_t not in allowed:
             raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke tiket chapter ini.")
 
+    logs = db.query(AuditLog).filter(
+        AuditLog.action_type == "TICKET_STATUS",
+        AuditLog.target_entity.ilike(f"%{ticket.ticket_code}%")
+    ).order_by(AuditLog.created_at.asc()).all()
+
+    creator_label = ticket.creator.full_name if ticket.creator else "Chapter PIC"
+    status_timeline = [
+        {
+            "status": "Open",
+            "actor": creator_label,
+            "note": "Tiket dibuat",
+            "timestamp": ticket.created_at
+        }
+    ]
+    for lg in logs:
+        status_timeline.append({
+            "status": lg.target_entity,
+            "actor": getattr(lg, "actor_name", None) or getattr(lg, "user_name", None) or "System / Admin",
+            "note": lg.details,
+            "timestamp": lg.created_at
+        })
+
     return {
         "id": ticket.id,
         "ticket_code": ticket.ticket_code,
@@ -196,6 +218,7 @@ def get_ticket_detail(
         "status": ticket.status,
         "created_at": ticket.created_at,
         "updated_at": ticket.updated_at,
+        "status_timeline": status_timeline,
         "messages": [
             {
                 "id": m.id,

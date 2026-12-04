@@ -9,7 +9,7 @@ export async function loadReminderBlastPreview(retryCount = 0) {
     listEl.innerHTML = `<p class="py-2 text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Memuat daftar penerima...</p>`;
 
     try {
-        const res = await fetchAPI(`/governance/reminders/preview?mode=${mode}`);
+        const res = await fetchAPI(`/governance/reminders/preview?mode=${encodeURIComponent(mode)}`);
         if (!res || !res.ok) {
             if (retryCount < 2) setTimeout(() => loadReminderBlastPreview(retryCount + 1), 400);
             return;
@@ -47,7 +47,8 @@ export function toggleAllBlastCheckboxes(checked) {
 
 export async function triggerBulkReminderBlast() {
     const mode = document.getElementById('reminderBlastMode')?.value || 'ALL_PENDING';
-    const custom_message = document.getElementById('reminderBlastCustomMsg')?.value || '';
+    const custom_title = (document.getElementById('reminderBlastCustomTitle')?.value || '').trim();
+    const custom_message = (document.getElementById('reminderBlastCustomMsg')?.value || '').trim();
     const send_email = !!document.getElementById('reminderBlastSendEmail')?.checked;
 
     const selected_chapters = Array.from(document.querySelectorAll('.blast-chap-cb:checked')).map(cb => cb.value);
@@ -55,15 +56,20 @@ export async function triggerBulkReminderBlast() {
         return alert('Pilih minimal 1 Chapter pada daftar penerima di atas.');
     }
 
-    if (!confirm(`Kirim pengingat ke ${selected_chapters.length} Chapter terpilih?`)) return;
+    if (mode === 'CUSTOM_ANNOUNCEMENT' && !custom_message) {
+        return alert('Isi pesan pengumuman kustom terlebih dahulu sebelum mengirim.');
+    }
+
+    const labelAksi = mode === 'CUSTOM_ANNOUNCEMENT' ? 'pengumuman / pesan kustom' : 'pengingat';
+    if (!confirm(`Kirim ${labelAksi} ke ${selected_chapters.length} Chapter terpilih?`)) return;
 
     try {
         const res = await fetchAPI('/governance/reminders/blast', {
             method: 'POST',
-            body: JSON.stringify({ mode, custom_message, send_email, selected_chapters })
+            body: JSON.stringify({ mode, custom_title, custom_message, send_email, selected_chapters })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Gagal mengirim pengingat');
+        if (!res.ok) throw new Error(data.detail || 'Gagal mengirim pesan');
         alert(data.message);
         window.loadSecurityAuditLogs?.();
     } catch (err) {

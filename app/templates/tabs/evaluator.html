@@ -205,14 +205,19 @@
                         <option value="ALL_PENDING">Semua Chapter Belum 100% / Ada Revisi</option>
                         <option value="REVISION_ONLY">Hanya Chapter dengan Revisi Tertunda</option>
                         <option value="LOW_EFFICIENCY">Hanya Chapter Skor < 100 pts</option>
+                        <option value="CUSTOM_ANNOUNCEMENT">Pengumuman / Pesan Kustom</option>
                     </select>
-                    <input type="text" id="reminderBlastCustomMsg" placeholder="Pesan tambahan dari National Board (opsional)..."
+                    <input type="text" id="reminderBlastCustomTitle" placeholder="Judul pengumuman / pesan (opsional)..."
                         class="md:col-span-5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
                     <label class="md:col-span-3 flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
                         <input type="checkbox" id="reminderBlastSendEmail" checked class="rounded text-jci-blue">
                         Kirim Juga via Email PIC
                     </label>
                 </div>
+
+                <textarea id="reminderBlastCustomMsg" rows="2"
+                    placeholder="Tulis isi pengumuman atau pesan kustom dari National Board untuk chapter terpilih..."
+                    class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-jci-blue"></textarea>
 
                 <div id="reminderBlastPreviewBox" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -284,6 +289,20 @@
                     </div>
                 </div>
                 <div id="adminUsersManagementContainer"></div>
+            </div>
+        </div>
+      	<!-- 14. TAB DEADLINE REMINDERS (WIB) -->
+        <div id="admin-subtab-deadline-reminders" class="admin-subtab-content space-y-4 hidden">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                    <div>
+                        <h4 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-bell text-amber-500"></i> Deadline Reminders (H-7 & H-2 WIB)
+                        </h4>
+                        <p class="text-xs text-slate-500 mt-0.5">Pratinjau dan jalankan pengingat otomatis untuk standar dengan sisa H-7 atau H-2 hari berdasarkan zona waktu WIB.</p>
+                    </div>
+                </div>
+                <div id="adminDeadlineReminderHost"></div>
             </div>
         </div>
     </div>

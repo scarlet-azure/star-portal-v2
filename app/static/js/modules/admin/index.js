@@ -78,6 +78,13 @@ export async function switchAdminSubTab(subTabName) {
             const mod = await import('./email-blast.js?v=20261202m');
             Object.assign(window, mod);
             mod.loadReminderBlastPreview?.();
+        } else if (subTabName === 'deadline-reminders') {
+            if (typeof window.renderAdminDeadlineReminderCard === 'function') {
+                await window.renderAdminDeadlineReminderCard();
+            }
+            if (typeof window.previewDeadlineRemindersWib === 'function') {
+                await window.previewDeadlineRemindersWib();
+            }
         } else if (subTabName === 'audit-logs') {
             const mod = await import('./audit-logs.js?v=20261202m');
             Object.assign(window, mod);

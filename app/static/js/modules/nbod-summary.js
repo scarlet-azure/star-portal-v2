@@ -6,6 +6,8 @@ let nbodSearchText = '';
 let cachedLeadList = [];
 let cachedStandards = [];
 let cachedSubmissions = {};
+let compareSelection = []; // Maks 3 chapter
+let compareResultsCache = {};
 
 function normalizeChapterKey(name) {
     return String(name || '')
@@ -53,14 +55,22 @@ export function exportNbodSummaryCsv() {
     const totalChapters = cachedLeadList.length;
     const avgNum = cachedLeadList.reduce((acc, c) => acc + Number(c.total_score || 0), 0) / totalChapters;
 
-    const headers = ['No', 'Chapter', 'Total Score (pts)', 'Qualified Stars', 'Efficiency Band', 'Status vs National Avg'];
+    const headers = [
+        'No', 'Chapter', 'Total Score (pts)', 'Qualified Stars', 'Efficiency Band',
+        'Efficiency', 'Network', 'Experience', 'Outreach', 'Impact', 'Status vs National Avg'
+    ];
     const rows = cachedLeadList.map((c, idx) => {
         const chapName = c.chapter_name || c.name || '-';
         const score = Number(c.total_score || 0);
         const stars = Number(c.qualified_stars || 0);
         const band = c.efficiency_band || 'Standard';
+        const b = c.breakdown || {};
         const vsAvg = score >= avgNum ? 'Above / Equal National Avg' : 'Below National Avg';
-        return [idx + 1, chapName, score, `${stars} Star`, band, vsAvg];
+        return [
+            idx + 1, chapName, score, `${stars} Star`, band,
+            Number(b.Efficiency || 0), Number(b.Network || 0), Number(b.Experience || 0),
+            Number(b.Outreach || 0), Number(b.Impact || 0), vsAvg
+        ];
     });
 
     const csvContent = [headers, ...rows]
@@ -72,11 +82,255 @@ export function exportNbodSummaryCsv() {
     const link = document.createElement('a');
     const dateStamp = new Date().toISOString().slice(0, 10);
     link.href = url;
-    link.download = `JCI_Indonesia_NBOD_Chapter_Recap_${dateStamp}.csv`;
+    link.download = `JCI_Indonesia_NBOD_Full_Recap_${dateStamp}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+}
+
+export function printNbodExecutiveReport() {
+    if (!Array.isArray(cachedLeadList) || !cachedLeadList.length) {
+        alert('Data chapter belum tersedia untuk dicetak.');
+        return;
+    }
+
+    const totalChapters = cachedLeadList.length;
+    const avgNum = cachedLeadList.reduce((acc, c) => acc + Number(c.total_score || 0), 0) / totalChapters;
+    const qualifiedCount = cachedLeadList.filter(c => Number(c.qualified_stars || 0) >= 1).length;
+    const printDate = new Date().toLocaleString('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+
+    const rowsHtml = cachedLeadList.map((c, idx) => {
+        const b = c.breakdown || {};
+        return `
+            <tr>
+                <td>${idx + 1}</td>
+                <td><strong>${c.chapter_name || c.name || '-'}</strong></td>
+                <td style="text-align:right;font-weight:700;">${Number(c.total_score || 0)} pts</td>
+                <td style="text-align:center;">${Number(c.qualified_stars || 0)}★</td>
+                <td>${c.efficiency_band || 'Standard'}</td>
+                <td style="text-align:right;">${Number(b.Efficiency || 0)}</td>
+                <td style="text-align:right;">${Number(b.Network || 0)}</td>
+                <td style="text-align:right;">${Number(b.Experience || 0)}</td>
+                <td style="text-align:right;">${Number(b.Outreach || 0)}</td>
+                <td style="text-align:right;">${Number(b.Impact || 0)}</td>
+            </tr>
+        `;
+    }).join('');
+
+    const win = window.open('', '_blank', 'width=1024,height=768');
+    if (!win) {
+        alert('Popup diblokir browser. Izinkan popup untuk mencetak laporan.');
+        return;
+    }
+
+    win.document.write(`
+        <!DOCTYPE html>
+        <html lang="id">
+        <head>
+            <meta charset="UTF-8">
+            <title>JCI Indonesia — NBOD Executive Recap</title>
+            <style>
+                body { font-family: Arial, sans-serif; color: #0f172a; margin: 24px; font-size: 11px; }
+                h1 { font-size: 18px; margin: 0 0 4px 0; color: #0A2540; }
+                .meta { color: #475569; margin-bottom: 16px; }
+                .cards { display: flex; gap: 12px; margin-bottom: 16px; }
+                .card { flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; background: #f8fafc; }
+                .card-label { font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: bold; }
+                .card-val { font-size: 16px; font-weight: 800; margin-top: 4px; }
+                table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+                th, td { border: 1px solid #cbd5e1; padding: 6px 8px; }
+                th { background: #0A2540; color: #fff; font-size: 10px; text-transform: uppercase; }
+                tr:nth-child(even) { background: #f8fafc; }
+                @media print {
+                    body { margin: 12px; }
+                    .no-print { display: none; }
+                }
+            </style>
+        </head>
+        <body>
+            <div class="no-print" style="margin-bottom:12px;text-align:right;">
+                <button onclick="window.print()" style="padding:8px 14px;background:#0A2540;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">
+                    Cetak / Simpan PDF
+                </button>
+            </div>
+            <h1>JCI Indonesia — Laporan Eksekutif NBOD (5-Star & KPI)</h1>
+            <div class="meta">Dicetak pada: ${printDate} WIB</div>
+            <div class="cards">
+                <div class="card"><div class="card-label">Total Chapters</div><div class="card-val">${totalChapters}</div></div>
+                <div class="card"><div class="card-label">Rata-Rata Nasional</div><div class="card-val">${avgNum.toFixed(1)} pts</div></div>
+                <div class="card"><div class="card-label">Star Qualified (≥1★)</div><div class="card-val">${qualifiedCount} / ${totalChapters}</div></div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>No</th>
+                        <th>Chapter</th>
+                        <th>Total Skor</th>
+                        <th>Bintang</th>
+                        <th>Efficiency Band</th>
+                        <th>Efficiency</th>
+                        <th>Network</th>
+                        <th>Experience</th>
+                        <th>Outreach</th>
+                        <th>Impact</th>
+                    </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+            </table>
+        </body>
+        </html>
+    `);
+    win.document.close();
+}
+
+export async function openChapterComparisonModal() {
+    if (!Array.isArray(cachedLeadList) || cachedLeadList.length < 2) {
+        alert('Minimal terdapat 2 chapter untuk dibandingkan.');
+        return;
+    }
+
+    if (compareSelection.length === 0) {
+        compareSelection = cachedLeadList.slice(0, Math.min(3, cachedLeadList.length)).map(c => c.chapter_name || c.name);
+    }
+
+    document.getElementById('nbodChapterCompareModal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'nbodChapterCompareModal';
+    modal.className = 'fixed inset-0 z-[9998] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto';
+    modal.innerHTML = `
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden text-xs">
+            <div class="px-6 py-4 bg-[#0A2540] text-white flex items-center justify-between gap-3">
+                <div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-indigo-400/20 text-indigo-200 text-[10px] font-extrabold uppercase">
+                        Regional & National Radar
+                    </span>
+                    <h3 class="text-base font-extrabold mt-1">Perbandingan Antar-Chapter (Pilih 2–3 Chapter)</h3>
+                </div>
+                <button type="button" onclick="document.getElementById('nbodChapterCompareModal')?.remove()"
+                    class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+
+            <div class="px-6 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2">
+                <span class="font-extrabold text-slate-700 mr-1">Pilih Chapter (Maks 3):</span>
+                ${cachedLeadList.map(c => {
+                    const name = c.chapter_name || c.name;
+                    const checked = compareSelection.includes(name);
+                    const safeName = name.replace(/'/g, "\\'");
+                    return `
+                        <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer select-none ${
+                            checked ? 'bg-sky-100 border-sky-400 text-sky-950 font-extrabold' : 'bg-white border-slate-200 text-slate-600'
+                        }">
+                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleCompareChapter('${safeName}', this.checked)">
+                            <span>${name}</span>
+                        </label>
+                    `;
+                }).join('')}
+            </div>
+
+            <div id="nbodCompareBody" class="p-6 overflow-y-auto flex-1">
+                <div class="py-10 text-center text-slate-400">
+                    <i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Menyiapkan matriks perbandingan...
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    await renderChapterComparisonMatrix();
+}
+
+export async function toggleCompareChapter(chapName, isChecked) {
+    if (isChecked) {
+        if (compareSelection.length >= 3) {
+            alert('Maksimal 3 chapter dapat dibandingkan secara bersamaan.');
+            await openChapterComparisonModal();
+            return;
+        }
+        if (!compareSelection.includes(chapName)) {
+            compareSelection.push(chapName);
+        }
+    } else {
+        compareSelection = compareSelection.filter(c => c !== chapName);
+    }
+    await openChapterComparisonModal();
+}
+
+async function renderChapterComparisonMatrix() {
+    const bodyEl = document.getElementById('nbodCompareBody');
+    if (!bodyEl) return;
+
+    if (compareSelection.length < 2) {
+        bodyEl.innerHTML = `<div class="p-8 text-center text-slate-500 font-bold">Pilih minimal 2 chapter di atas untuk melihat perbandingan berdampingan.</div>`;
+        return;
+    }
+
+    const enriched = await Promise.all(compareSelection.map(async (chapName) => {
+        const base = cachedLeadList.find(c => (c.chapter_name || c.name) === chapName) || {};
+        if (!compareResultsCache[chapName]) {
+            const enc = encodeURIComponent(chapName);
+            const [subRes, kpiRes, projs] = await Promise.all([
+                fetchAPI(`/submissions/${enc}`),
+                fetchAPI(`/kpi/my-submission?chapter_name=${enc}&year=2026`),
+                fetchChapterProjectReports(chapName)
+            ]);
+            const subData = subRes && subRes.ok ? await subRes.json() : [];
+            const kpiData = kpiRes && kpiRes.ok ? await kpiRes.json() : null;
+            const subsList = Array.isArray(subData)
+                ? subData
+                : Object.entries(subData || {}).map(([standard_id, val]) => ({ standard_id, ...(val || {}) }));
+
+            compareResultsCache[chapName] = {
+                approved: subsList.filter(s => String(s.status || '').toLowerCase() === 'approved').length,
+                pending: subsList.filter(s => String(s.status || '').toLowerCase().includes('pending')).length,
+                revision: subsList.filter(s => String(s.status || '').toLowerCase().includes('revision')).length,
+                kpiStatus: kpiData?.status || 'Belum Diisi',
+                kpiScore: kpiData?.evaluator_score ?? 0,
+                projectsCount: projs.length
+            };
+        }
+        return { chapName, base, stats: compareResultsCache[chapName] };
+    }));
+
+    const metrics = [
+        { label: 'Total Skor', render: e => `<span class="text-sm font-black text-jci-blue">${Number(e.base.total_score || 0)} pts</span>` },
+        { label: 'Qualified Stars', render: e => `<span class="font-extrabold text-amber-600">${Number(e.base.qualified_stars || 0)}★ (${e.base.efficiency_band || 'Standard'})</span>` },
+        { label: 'Pilar Efficiency', render: e => `${Number(e.base.breakdown?.Efficiency || 0)} pts` },
+        { label: 'Pilar Network', render: e => `${Number(e.base.breakdown?.Network || 0)} pts` },
+        { label: 'Pilar Experience', render: e => `${Number(e.base.breakdown?.Experience || 0)} pts` },
+        { label: 'Pilar Outreach', render: e => `${Number(e.base.breakdown?.Outreach || 0)} pts` },
+        { label: 'Pilar Impact', render: e => `${Number(e.base.breakdown?.Impact || 0)} pts` },
+        { label: 'Standards Approved', render: e => `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">${e.stats.approved}</span>` },
+        { label: 'Standards Pending', render: e => `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">${e.stats.pending}</span>` },
+        { label: 'Perlu Revisi', render: e => `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">${e.stats.revision}</span>` },
+        { label: 'Status & Skor KPI', render: e => `<strong>${e.stats.kpiStatus}</strong> (${e.stats.kpiScore} pts)` },
+        { label: 'Project Reports', render: e => `<strong>${e.stats.projectsCount}</strong> laporan` }
+    ];
+
+    bodyEl.innerHTML = `
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-slate-100 border-b border-slate-200">
+                        <th class="p-3.5 text-[11px] font-extrabold uppercase text-slate-600 w-48">Indikator Evaluasi</th>
+                        ${enriched.map(e => `<th class="p-3.5 text-sm font-extrabold text-slate-900">${e.chapName}</th>`).join('')}
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    ${metrics.map(m => `
+                        <tr class="hover:bg-slate-50/70">
+                            <td class="p-3 font-bold text-slate-600 bg-slate-50/50">${m.label}</td>
+                            ${enriched.map(e => `<td class="p-3 text-slate-800">${m.render(e)}</td>`).join('')}
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        </div>
+    `;
 }
 
 export function renderNbodExecutiveSummary(leadList = [], standardsData = [], chapterSubmissions = {}) {
@@ -212,13 +466,21 @@ export function renderNbodExecutiveSummary(leadList = [], standardsData = [], ch
                         Ringkasan Progress & Laporan Seluruh Chapter (Read-Only)
                     </h3>
                 </div>
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <span class="text-[11px] text-slate-500">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-[11px] text-slate-500 mr-1">
                         Chapter aktif (<strong>${state.currentChapter}</strong>): <strong>${totalSubmissions}</strong> submission / <strong>${totalStandards}</strong> standar
                     </span>
+                    <button type="button" onclick="openChapterComparisonModal()"
+                        class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow-2xs cursor-pointer transition inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-code-compare"></i> Bandingkan Chapter
+                    </button>
                     <button type="button" onclick="exportNbodSummaryCsv()"
                         class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shadow-2xs cursor-pointer transition inline-flex items-center gap-1.5">
-                        <i class="fa-solid fa-file-csv"></i> Export Rekap CSV
+                        <i class="fa-solid fa-file-csv"></i> Export CSV
+                    </button>
+                    <button type="button" onclick="printNbodExecutiveReport()"
+                        class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-extrabold shadow-2xs cursor-pointer transition inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-print"></i> Cetak / PDF
                     </button>
                 </div>
             </div>
@@ -347,7 +609,6 @@ export async function openNbodChapterReportModal(chapName) {
             ? subData
             : Object.entries(subData || {}).map(([standard_id, val]) => ({ standard_id, ...(val || {}) }));
 
-        // Render ringkasan kesiapan bintang di header modal
         const readinessBar = document.getElementById('nbodInspectorReadinessBar');
         if (readinessBar) {
             const approvedCnt = subsList.filter(s => String(s.status || '').toLowerCase() === 'approved').length;
@@ -500,6 +761,9 @@ export function switchNbodInspectorTab(tabKey) {
 
 window.renderNbodExecutiveSummary = renderNbodExecutiveSummary;
 window.exportNbodSummaryCsv = exportNbodSummaryCsv;
+window.printNbodExecutiveReport = printNbodExecutiveReport;
+window.openChapterComparisonModal = openChapterComparisonModal;
+window.toggleCompareChapter = toggleCompareChapter;
 window.selectNbodChapter = selectNbodChapter;
 window.setNbodChapterFilter = setNbodChapterFilter;
 window.setNbodChapterSearch = setNbodChapterSearch;

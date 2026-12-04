@@ -2,6 +2,71 @@ import { fetchAPI } from '../api.js';
 import { adminStore } from './store.js';
 import { safeOpenModal, safeCloseModal } from './modal-utils.js';
 
+let auditSearchKeyword = '';
+let auditCategoryFilter = 'ALL';
+
+export function setAuditSearchKeyword(val) {
+    auditSearchKeyword = val || '';
+    renderFilteredSubmissions();
+}
+
+export function setAuditCategoryFilter(cat) {
+    auditCategoryFilter = String(cat || 'ALL').toUpperCase();
+    renderFilteredSubmissions();
+}
+
+function ensureAuditSearchToolbar(container) {
+    let toolbar = document.getElementById('evaluatorAuditSearchToolbar');
+    if (!toolbar && container?.parentElement) {
+        toolbar = document.createElement('div');
+        toolbar.id = 'evaluatorAuditSearchToolbar';
+        toolbar.className = 'mb-4 p-3.5 bg-white rounded-2xl border border-slate-200 shadow-2xs space-y-2.5';
+        container.parentElement.insertBefore(toolbar, container);
+    }
+    if (!toolbar) return;
+
+    const wasFocused = document.activeElement?.id === 'evaluatorAuditKeywordInput';
+    const cats = ['ALL', 'EFFICIENCY', 'NETWORK', 'EXPERIENCE', 'OUTREACH', 'IMPACT'];
+
+    toolbar.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="relative flex-1">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="evaluatorAuditKeywordInput" value="${auditSearchKeyword}"
+                    oninput="setAuditSearchKeyword(this.value)"
+                    placeholder="Cari kode standar (EFF-01...), judul bukti, atau chapter..."
+                    class="w-full pl-8 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-jci-blue">
+                ${auditSearchKeyword ? `
+                    <button type="button" onclick="setAuditSearchKeyword('')"
+                        class="text-slate-400 hover:text-slate-700 text-xs absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                ` : ''}
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+                ${cats.map(c => {
+                    const active = auditCategoryFilter === c;
+                    return `
+                        <button type="button" onclick="setAuditCategoryFilter('${c}')"
+                            class="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase cursor-pointer transition ${
+                                active ? 'bg-jci-navy text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }">${c}</button>
+                    `;
+                }).join('')}
+            </div>
+        </div>
+    `;
+
+    if (wasFocused) {
+        const inp = document.getElementById('evaluatorAuditKeywordInput');
+        if (inp) {
+            const len = inp.value.length;
+            inp.focus();
+            inp.setSelectionRange(len, len);
+        }
+    }
+}
+
 export function filterAuditStatus(filterType) {
     adminStore.currentAuditFilter = String(filterType).toUpperCase();
 
@@ -18,8 +83,8 @@ export function filterAuditStatus(filterType) {
 }
 
 export function renderEvaluatorPortal(chapterSubmissions = {}) {
-    adminStore.submissions = Array.isArray(chapterSubmissions) 
-        ? chapterSubmissions 
+    adminStore.submissions = Array.isArray(chapterSubmissions)
+        ? chapterSubmissions
         : Object.values(chapterSubmissions);
 
     const pendingCount = adminStore.submissions.filter(s => {
@@ -58,22 +123,45 @@ export function renderFilteredSubmissions() {
     const container = document.getElementById('evaluatorSubmissionsList');
     if (!container) return;
 
-    const currentFilter = adminStore.currentAuditFilter;
-    let filtered = adminStore.submissions;
+    ensureAuditSearchToolbar(container);
 
-    if (currentFilter !== 'ALL') {
-        filtered = adminStore.submissions.filter(s => {
-            const st = (s.status || '').toLowerCase();
-            if (currentFilter === 'PENDING') return st === 'submitted' || st === 'pending' || st === 'under review' || st === 'pending review';
-            if (currentFilter === 'APPROVED') return st === 'approved';
-            if (currentFilter === 'REVISION') return st.includes('revision');
-            if (currentFilter === 'REJECTED') return st.includes('reject');
-            return true;
-        });
-    }
+    const currentFilter = adminStore.currentAuditFilter || 'ALL';
+    const stdMap = {};
+    (adminStore.standards || window.standardsData || []).forEach(st => {
+        const key = String(st.id || st.standard_id || st.code || '').toUpperCase();
+        if (key) stdMap[key] = st;
+    });
+
+    const filtered = (adminStore.submissions || []).filter(s => {
+        const st = (s.status || '').toLowerCase();
+        if (currentFilter !== 'ALL') {
+            if (currentFilter === 'PENDING' && !(st === 'submitted' || st === 'pending' || st === 'under review' || st === 'pending review')) return false;
+            if (currentFilter === 'APPROVED' && st !== 'approved') return false;
+            if (currentFilter === 'REVISION' && !st.includes('revision')) return false;
+            if (currentFilter === 'REJECTED' && !st.includes('reject')) return false;
+        }
+
+        const stdCode = String(s.standard_id || s.id || '').toUpperCase();
+        const stdMeta = stdMap[stdCode];
+        if (auditCategoryFilter !== 'ALL') {
+            const catVal = String(stdMeta?.star || stdMeta?.star_category || stdMeta?.category || '').toUpperCase();
+            if (catVal !== auditCategoryFilter) return false;
+        }
+
+        if (auditSearchKeyword.trim()) {
+            const q = auditSearchKeyword.trim().toLowerCase();
+            const matchId = stdCode.toLowerCase().includes(q);
+            const matchTitle = String(s.title || s.submission_title || '').toLowerCase().includes(q);
+            const matchDesc = String(s.description || '').toLowerCase().includes(q);
+            const matchChap = String(s.chapter_name || '').toLowerCase().includes(q);
+            if (!matchId && !matchTitle && !matchDesc && !matchChap) return false;
+        }
+
+        return true;
+    });
 
     if (filtered.length === 0) {
-        container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">Tidak ada berkas submission yang cocok untuk kategori status ini.</div>`;
+        container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">Tidak ada berkas submission yang cocok dengan filter saat ini.</div>`;
         return;
     }
 
@@ -200,7 +288,7 @@ export function openAuditModal(subId, chapterSubmissions = {}) {
     if (urlContainer) {
         let linksHtml = '';
         const rawUrl = sub.url || sub.evidence_url;
-        
+
         if (rawUrl) {
             let urlList = [];
             if (rawUrl.startsWith('[')) {
@@ -297,3 +385,6 @@ export async function handleAuditFormSubmit(e) {
         alert("Error: " + lastError);
     }
 }
+
+window.setAuditSearchKeyword = setAuditSearchKeyword;
+window.setAuditCategoryFilter = setAuditCategoryFilter;

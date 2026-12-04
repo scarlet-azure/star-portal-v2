@@ -39,7 +39,11 @@ def _evaluate_blast_recipients(db: Session, mode: str) -> List[dict]:
         matched = False
         reason = ""
 
-        if mode == "REVISION_ONLY" and rev_items:
+        if mode == "CUSTOM_ANNOUNCEMENT":
+            matched = True
+            base_info = f"Skor {scores['total_score']} pts" + (f" • {len(rev_items)} revisi" if rev_items else "")
+            reason = f"Pengumuman / Pesan Kustom ({base_info})"
+        elif mode == "REVISION_ONLY" and rev_items:
             matched = True
             reason = f"Ada {len(rev_items)} revisi tertunda ({', '.join(rev_items[:5])})"
         elif mode == "LOW_EFFICIENCY" and scores["total_score"] < 100:
@@ -71,6 +75,7 @@ def preview_reminder_blast(mode: str = "ALL_PENDING", db: Session = Depends(get_
 
 class ReminderBlastPayload(BaseModel):
     mode: str = "ALL_PENDING"
+    custom_title: Optional[str] = ""
     custom_message: Optional[str] = ""
     send_email: bool = False
     selected_chapters: Optional[List[str]] = None
@@ -83,23 +88,41 @@ def send_bulk_reminder_blast(
     db: Session = Depends(get_db),
     current_user: Optional[User] = Depends(get_current_user_optional)
 ):
-    """Mengirim pengingat massal (In-App + opsional Email) ke Chapter terpilih."""
+    """Mengirim pengingat massal atau pengumuman kustom (In-App + opsional Email) ke Chapter terpilih."""
     candidates = _evaluate_blast_recipients(db, payload.mode)
     if payload.selected_chapters is not None:
         selected_set = {c.strip().lower() for c in payload.selected_chapters}
         candidates = [c for c in candidates if c["chapter_name"].strip().lower() in selected_set]
 
+    is_announcement = (payload.mode == "CUSTOM_ANNOUNCEMENT")
+    clean_title = (payload.custom_title or "").strip()
+    clean_msg = (payload.custom_message or "").strip()
+
     notified_chapters = []
     emailed_count = 0
 
     for item in candidates:
-        full_msg = f"{item['reason']}. {payload.custom_message or ''}".strip()
+        if is_announcement:
+            notif_title = clean_title or f"Pengumuman Nasional untuk {item['chapter_name']}"
+            full_msg = clean_msg or f"Informasi resmi dari National Board untuk {item['chapter_name']}."
+            notif_type = "info"
+            email_category = "Official Announcement"
+            email_subject = f"{notif_title} - {item['chapter_name']}"
+            email_code = "ANNOUNCEMENT-2026"
+        else:
+            notif_title = clean_title or f"Pengingat Nasional: Evaluasi {item['chapter_name']}"
+            full_msg = f"{item['reason']}. {clean_msg}".strip()
+            notif_type = "deadline"
+            email_category = "Official Reminder"
+            email_subject = f"Pengingat Progres 100% Efficiency & KPI - {item['chapter_name']}"
+            email_code = "REMINDER-2026"
+
         push_notification(
             db=db,
             target_role="CHAPTER",
             chapter_name=item["chapter_name"],
-            notif_type="deadline",
-            title=f"Pengingat Nasional: Evaluasi {item['chapter_name']}",
+            notif_type=notif_type,
+            title=notif_title,
             message=full_msg,
             link_tab="standards"
         )
@@ -109,11 +132,11 @@ def send_bulk_reminder_blast(
             background_tasks.add_task(
                 send_ticket_notification_email,
                 to_emails=[item["pic_email"]],
-                ticket_code="REMINDER-2026",
+                ticket_code=email_code,
                 chapter_name=item["chapter_name"],
                 sender_name="JCI Indonesia National Evaluator Desk",
-                category="Official Reminder",
-                subject=f"Pengingat Progres 100% Efficiency & KPI - {item['chapter_name']}",
+                category=email_category,
+                subject=email_subject,
                 message_text=full_msg,
                 is_reply=False
             )
@@ -121,13 +144,14 @@ def send_bulk_reminder_blast(
 
     record_audit_log(
         db=db,
-        action_type="REMINDER_BLAST",
+        action_type="ANNOUNCEMENT_BLAST" if is_announcement else "REMINDER_BLAST",
         target_entity=f"{len(notified_chapters)} Chapters ({payload.mode})",
-        details=f"In-App Notif: {len(notified_chapters)} chapter, Email terkirim: {emailed_count} ({', '.join(notified_chapters) or '-'})",
+        details=f"Judul: '{clean_title or '-'}' | In-App: {len(notified_chapters)} chapter, Email: {emailed_count} ({', '.join(notified_chapters) or '-'})",
         user=current_user
     )
 
+    label_jenis = "pengumuman" if is_announcement else "pengingat"
     return {
-        "message": f"Berhasil mengirim {len(notified_chapters)} notifikasi in-app dan {emailed_count} email pengingat!",
+        "message": f"Berhasil mengirim {len(notified_chapters)} notifikasi in-app dan {emailed_count} email {label_jenis}!",
         "chapters": notified_chapters
     }

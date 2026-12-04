@@ -4,12 +4,9 @@ import { getDeadlineStatus } from './calendar.js';
 
 let currentCategoryFilter = 'ALL';
 let selectedFilesQueue = [];
-let keptExistingFiles = []; // Menampung file lama yang masih dipertahankan saat edit
+let keptExistingFiles = [];
 let submissionUrlsQueue = [];
 
-/**
- * Render Pill Tombol Kategori & Sinkronisasi Dropdown Mobile/Tablet
- */
 export function renderCategoryPills(standardsData = []) {
     const container = document.getElementById('categoryPillsContainer');
     const mobileSelect = document.getElementById('mobileCategorySelect');
@@ -17,24 +14,24 @@ export function renderCategoryPills(standardsData = []) {
 
     const categories = ['ALL', 'EFFICIENCY', 'NETWORK', 'EXPERIENCE', 'OUTREACH', 'IMPACT'];
     const counts = { ALL: standardsData.length };
-    
+
     categories.slice(1).forEach(cat => {
         counts[cat] = standardsData.filter(s => {
             const starVal = (s.star || s.star_category || s.category || '').toUpperCase();
             return starVal === cat;
         }).length;
     });
-    
+
     if (container) {
         container.innerHTML = categories.map(cat => {
             const countText = counts[cat] !== undefined ? ` (${counts[cat]})` : ' (0)';
             const isActive = currentCategoryFilter === cat;
-            
+
             return `
-                <button onclick="filterCategory('${cat}')" 
+                <button onclick="filterCategory('${cat}')"
                     class="px-3.5 py-2 rounded-xl font-bold text-xs transition cursor-pointer ${
-                        isActive 
-                            ? 'bg-jci-blue text-white shadow-md' 
+                        isActive
+                            ? 'bg-jci-blue text-white shadow-md'
                             : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }">
                     ${cat}${countText}
@@ -52,9 +49,6 @@ export function renderCategoryPills(standardsData = []) {
     }
 }
 
-/**
- * Handler Filter Berdasarkan Kategori
- */
 export function filterCategory(cat) {
     currentCategoryFilter = String(cat).toUpperCase();
 
@@ -77,9 +71,6 @@ export function filterCategory(cat) {
     }
 }
 
-/**
- * Helper penentu status badge, skor, dan tombol aksi tiap Standard
- */
 function buildStandardRowState(std, sub, isAdmin) {
     const stdId = String(std.id || std.standard_id || std.code || '');
     const stdName = std.name || std.title || '';
@@ -97,7 +88,6 @@ function buildStandardRowState(std, sub, isAdmin) {
     const isExpired = statusInfo.isExpired;
     const diffDays = statusInfo.diffDays;
 
-    // Deadline label + indikator masih bisa diedit
     let deadlineTextHtml = '';
     if (isExpired) {
         deadlineTextHtml = `<span class="text-rose-600 font-bold">${stdDeadline}</span> <span class="block text-[10px] text-rose-500 font-semibold">Closed</span>`;
@@ -107,7 +97,6 @@ function buildStandardRowState(std, sub, isAdmin) {
         deadlineTextHtml = `<span class="text-slate-700 font-semibold">${stdDeadline}</span> <span class="block text-[10px] text-emerald-600 font-medium">Editable</span>`;
     }
 
-    // Status badge
     let statusBadge = `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200 whitespace-nowrap">Not Submitted</span>`;
     if (sub) {
         if (isApproved) {
@@ -123,14 +112,10 @@ function buildStandardRowState(std, sub, isAdmin) {
         statusBadge = `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600 border border-slate-300 whitespace-nowrap"><i class="fa-solid fa-lock mr-1"></i>Expired</span>`;
     }
 
-    // Pertahankan skor yang sudah diraih meskipun sedang re-submit untuk kenaikan tier
     const currentScore = sub ? (sub.score_earned ?? sub.score ?? (isApproved ? maxScore : 0)) : 0;
     const earnedScore = (isApproved || currentScore > 0) ? currentScore : 0;
     const safeName = stdName.replace(/'/g, "\\'").replace(/"/g, '"');
 
-    // Tombol Aksi:
-    // 1. Jika SUDAH LEWAT DEADLINE (isExpired) -> Chapter terkunci total, hanya Admin yang bisa override
-    // 2. Jika BELUM DEADLINE (!isExpired) -> Chapter bebas submit & update/edit (termasuk tiering)
     let actionBtnHtml = '';
     if (isExpired) {
         if (!isAdmin) {
@@ -156,9 +141,6 @@ function buildStandardRowState(std, sub, isAdmin) {
     };
 }
 
-/**
- * Render Daftar Standar (Card untuk Mobile & Tabel untuk Desktop)
- */
 export function renderStandardsList(standardsData = [], chapterSubmissions = {}) {
     const container = document.getElementById('standardsSectionsContainer');
     const searchInput = document.getElementById('searchInput');
@@ -202,7 +184,7 @@ export function renderStandardsList(standardsData = [], chapterSubmissions = {})
         const rawSearchVal = searchInput ? searchInput.value.trim() : '';
         const catLabel = currentCategoryFilter || 'ALL';
 
-        const notFoundMessage = rawSearchVal 
+        const notFoundMessage = rawSearchVal
             ? `Tidak ditemukan standar dengan kata kunci "<strong class="text-slate-800">${rawSearchVal}</strong>" pada kategori <span class="uppercase font-bold text-jci-blue">${catLabel}</span>.`
             : `Belum ada standar terdaftar untuk kategori <span class="uppercase font-bold text-jci-blue">${catLabel}</span>.`;
 
@@ -224,7 +206,6 @@ export function renderStandardsList(standardsData = [], chapterSubmissions = {})
     }
 
     container.innerHTML = Object.entries(grouped).map(([cat, items]) => {
-        // 1. Card Mobile/Tablet (< xl)
         const cardsHtml = items.map(std => {
             const stdId = String(std.id || std.standard_id || std.code || '');
             const sub = chapterSubmissions[stdId] ||
@@ -257,7 +238,6 @@ export function renderStandardsList(standardsData = [], chapterSubmissions = {})
             `;
         }).join('');
 
-        // 2. Tabel Desktop (xl ke atas)
         const tableRowsHtml = items.map(std => {
             const stdId = String(std.id || std.standard_id || std.code || '');
             const sub = chapterSubmissions[stdId] ||
@@ -324,9 +304,6 @@ export function resetSearchStandards() {
     renderStandardsList(window.standardsData || [], window.chapterSubmissions || {});
 }
 
-/**
- * Buka Modal Submit / Edit Bukti
- */
 export function openSubmissionModal(stdId, stdName, defaultDeadline) {
     const modal = document.getElementById('submissionModal');
     if (!modal) return;
@@ -335,11 +312,32 @@ export function openSubmissionModal(stdId, stdName, defaultDeadline) {
     if (modalStdId) modalStdId.value = stdId;
 
     const existing = (window.chapterSubmissions || {})[stdId];
-    const modalTitle = document.getElementById('modalStdTitle') || 
-                       document.querySelector('#submissionModal h3') || 
+    const modalTitle = document.getElementById('modalStdTitle') ||
+                       document.querySelector('#submissionModal h3') ||
                        document.getElementById('mSubTitleHeader');
     if (modalTitle) {
         modalTitle.textContent = existing ? `Edit Submission: ${stdId}. ${stdName}` : `${stdId}. ${stdName}`;
+    }
+
+    const stdMeta = (window.standardsData || []).find(s => String(s.id || s.standard_id || s.code) === String(stdId));
+    const formTarget = document.querySelector('#modalSubmissionForm') || document.querySelector('#submissionForm');
+    if (formTarget) {
+        let guideBanner = document.getElementById('modalStdEvidenceGuideBox');
+        if (!guideBanner) {
+            guideBanner = document.createElement('div');
+            guideBanner.id = 'modalStdEvidenceGuideBox';
+            guideBanner.className = 'p-3 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-950 space-y-1 mb-3';
+            formTarget.insertBefore(guideBanner, formTarget.firstChild);
+        }
+        const reqText = stdMeta?.requirement || stdMeta?.purpose || '';
+        const evGuide = stdMeta?.evidence_guide || 'Lampirkan tautan Google Drive (pastikan akses publik/view) atau unggah file PDF/gambar pendukung.';
+        guideBanner.innerHTML = `
+            <div class="font-extrabold text-sky-900 flex items-center gap-1.5">
+                <i class="fa-solid fa-circle-info text-sky-600"></i> Panduan Bukti Standar ${stdId}
+            </div>
+            ${reqText ? `<p class="text-slate-700">${reqText}</p>` : ''}
+            <p class="text-sky-800"><strong>Bukti yang Diterima:</strong> ${evGuide}</p>
+        `;
     }
 
     let formattedDate = (existing && existing.deadline) ? existing.deadline.substring(0, 10) : (defaultDeadline || '2026-12-31');
@@ -362,8 +360,8 @@ export function openSubmissionModal(stdId, stdName, defaultDeadline) {
         deadlineInput.classList.add('bg-slate-100', 'cursor-not-allowed');
     }
 
-    const submitBtn = document.querySelector('#modalSubmissionForm button[type="submit"]') || 
-                      document.querySelector('#submissionForm button[type="submit"]') || 
+    const submitBtn = document.querySelector('#modalSubmissionForm button[type="submit"]') ||
+                      document.querySelector('#submissionForm button[type="submit"]') ||
                       document.getElementById('modalSubmitBtn');
     if (submitBtn) {
         submitBtn.innerHTML = existing
@@ -378,7 +376,7 @@ export function openSubmissionModal(stdId, stdName, defaultDeadline) {
     if (existing && (existing.url || existing.evidence_url)) {
         const rawUrl = existing.url || existing.evidence_url;
         if (rawUrl.startsWith('[')) {
-            try { submissionUrlsQueue = JSON.parse(rawUrl); } catch(e) { submissionUrlsQueue = [rawUrl]; }
+            try { submissionUrlsQueue = JSON.parse(rawUrl); } catch (e) { submissionUrlsQueue = [rawUrl]; }
         } else if (rawUrl.includes(',')) {
             submissionUrlsQueue = rawUrl.split(',').map(s => s.trim()).filter(Boolean);
         } else {
@@ -559,12 +557,22 @@ export async function handleModalSubmit(e) {
 
     const validUrls = submissionUrlsQueue.map(u => u.trim()).filter(Boolean);
     const combinedUrlsStr = validUrls.length > 0 ? JSON.stringify(validUrls) : '';
+    const hasAnyFile = selectedFilesQueue.length > 0 || keptExistingFiles.length > 0;
+
+    if (!title || !title.trim()) {
+        alert('Judul pengajuan bukti wajib diisi.');
+        return;
+    }
+    if (validUrls.length === 0 && !hasAnyFile) {
+        alert('Kelengkapan belum terpenuhi: sertakan minimal 1 tautan bukti (URL) atau unggah minimal 1 berkas pendukung sebelum mengirim.');
+        return;
+    }
 
     const currentRole = state?.currentRole || localStorage.getItem('jci_role') || '';
     const isAdmin = currentRole === 'ADMIN' || currentRole === 'UserRole.ADMIN';
 
-    const submitBtn = document.querySelector('#modalSubmissionForm button[type="submit"]') || 
-                      document.querySelector('#submissionForm button[type="submit"]') || 
+    const submitBtn = document.querySelector('#modalSubmissionForm button[type="submit"]') ||
+                      document.querySelector('#submissionForm button[type="submit"]') ||
                       document.getElementById('modalSubmitBtn');
     if (submitBtn) {
         submitBtn.disabled = true;
@@ -589,12 +597,12 @@ export async function handleModalSubmit(e) {
     try {
         const res = await fetchAPI('/submissions', { method: 'POST', body: formData });
         const result = await res.json();
-        
+
         if (!res.ok) throw new Error(result.detail || "Gagal mengirim bukti");
 
         alert(result.message || "Bukti berhasil disimpan!");
         closeSubmissionModal();
-        
+
         if (window.loadData) await window.loadData();
     } catch (err) {
         alert("Gagal menyimpan submission: " + err.message);

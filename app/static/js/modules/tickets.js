@@ -6,10 +6,17 @@ let ticketQuickFilter = 'ALL'; // ALL | NEEDS_REPLY | Open | In Progress | Resol
 let ticketSearchKeyword = '';
 let cachedTicketsRaw = [];
 
+const TICKET_CATEGORY_GUIDES = {
+    'Scoring Dispute': 'Cantumkan kode Standar (misal: EFF-02) atau aspek KPI, skor saat ini, serta tautan/screenshot bukti revisi yang sudah diunggah.',
+    'Technical Issue': 'Sertakan screenshot pesan error, nama menu/halaman yang bermasalah, dan jenis perangkat/browser yang digunakan.',
+    'KPI / Standard Inquiry': 'Sebutkan nomor/nama Standar atau Aspek KPI yang ingin diklarifikasi agar Evaluator dapat memberikan jawaban spesifik.',
+    'Account / Access': 'Sebutkan nama lengkap, email terdaftar, role yang diajukan (PIC / NVP / NBOD), serta nama chapter terkait.',
+    'Other': 'Jelaskan keperluan atau pertanyaan Anda secara ringkas dan jelas beserta lampiran pendukung bila ada.'
+};
+
 function formatWibDateTime(rawDate, options = {}) {
     if (!rawDate) return '-';
     let str = String(rawDate).trim();
-    // Jika format ISO tanpa offset/Z (misal "2026-12-02T14:39:00"), anggap sebagai UTC
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(str)) {
         str += 'Z';
     }
@@ -227,12 +234,7 @@ function renderFilteredTicketsList() {
         `
         : filtered.map(t => {
             const isSelected = String(t.id) === String(activeTicketId);
-            const dateStr = new Date(t.updated_at).toLocaleDateString('id-ID', {
-                day: 'numeric',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit'
-            });
+            const dateStr = formatWibDateTime(t.updated_at);
 
             const actionDot = t.needs_reply
                 ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">
@@ -382,24 +384,32 @@ export async function openTicketDetail(ticketId, refreshList = true) {
         const t = await res.json();
 
         const isClosed = t.status === 'Closed';
-        const updatedStr = t.updated_at
-            ? new Date(t.updated_at).toLocaleString('id-ID', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-            })
-            : '-';
+        const updatedStr = formatWibDateTime(t.updated_at, { year: 'numeric' });
+
+        const timelineItems = Array.isArray(t.status_timeline) ? t.status_timeline : [];
+        const timelineHtml = timelineItems.length ? `
+            <div class="mt-3 p-3 rounded-xl bg-slate-50/90 border border-slate-200/80">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1.5">
+                    <i class="fa-solid fa-timeline text-jci-blue"></i> Riwayat Timeline Status (WIB)
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    ${timelineItems.map((item, idx) => {
+                        const ts = formatWibDateTime(item.timestamp);
+                        return `
+                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px]" title="${item.note || ''}">
+                                <span class="w-1.5 h-1.5 rounded-full ${idx === timelineItems.length - 1 ? 'bg-jci-blue' : 'bg-slate-400'}"></span>
+                                <span class="font-extrabold text-slate-800">${item.note || item.status}</span>
+                                <span class="text-slate-400">• ${item.actor} (${ts})</span>
+                            </div>
+                        `;
+                    }).join('<i class="fa-solid fa-arrow-right text-[9px] text-slate-300"></i>')}
+                </div>
+            </div>
+        ` : '';
 
         const messagesHtml = (t.messages || []).map(m => {
             const isAdm = m.sender_role === 'ADMIN';
-            const timeStr = new Date(m.created_at).toLocaleString('id-ID', {
-                day: 'numeric',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit'
-            });
+            const timeStr = formatWibDateTime(m.created_at);
             return `
                 <div class="p-3.5 rounded-2xl border ${isAdm ? 'bg-amber-50/70 border-amber-200 ml-4' : 'bg-slate-50 border-slate-200 mr-4'}">
                     <div class="flex items-center justify-between gap-2 text-[11px]">
@@ -475,12 +485,14 @@ export async function openTicketDetail(ticketId, refreshList = true) {
                             <span class="text-xs font-extrabold text-jci-blue">${t.ticket_code}</span>
                             ${statusBadgeHtml(t.status)}
                             <span class="text-[11px] font-bold text-slate-500">• ${t.chapter_name}</span>
-                            <span class="text-[10px] text-slate-400">• Update: ${updatedStr}</span>
+                            <span class="text-[10px] text-slate-400">• Update: ${updatedStr} WIB</span>
                         </div>
                         <h3 class="text-sm font-extrabold text-slate-900 mt-1">${t.subject}</h3>
                     </div>
                     ${quickStatusSelect}
                 </div>
+
+                ${timelineHtml}
 
                 <div class="my-4 space-y-3 max-h-[340px] overflow-y-auto pr-1">
                     ${messagesHtml}
@@ -551,9 +563,28 @@ export async function handleQuickTicketStatusChange(ticketId, newStatus, selectE
     }
 }
 
+export function updateNewTicketCategoryHint() {
+    const sel = document.getElementById('tktCategory');
+    if (!sel) return;
+    let hintBox = document.getElementById('tktCategoryHintBox');
+    if (!hintBox) {
+        hintBox = document.createElement('div');
+        hintBox.id = 'tktCategoryHintBox';
+        hintBox.className = 'p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-900 leading-relaxed mt-2';
+        sel.closest('div')?.parentElement?.insertAdjacentElement('afterend', hintBox);
+    }
+    const msg = TICKET_CATEGORY_GUIDES[sel.value] || TICKET_CATEGORY_GUIDES['Other'];
+    hintBox.innerHTML = `<i class="fa-solid fa-circle-info text-sky-600 mr-1"></i> <strong>Tips Tiket:</strong> ${msg}`;
+}
+
 export function openNewTicketModal() {
     const modal = document.getElementById('newTicketModal');
-    if (modal) modal.classList.remove('hidden');
+    if (modal) {
+        modal.classList.remove('hidden');
+        const sel = document.getElementById('tktCategory');
+        if (sel) sel.onchange = updateNewTicketCategoryHint;
+        updateNewTicketCategoryHint();
+    }
 }
 
 export function closeNewTicketModal() {
@@ -678,6 +709,7 @@ Object.assign(window, {
     openTicketDetail,
     setTicketQuickFilter,
     setTicketSearchKeyword,
+    updateNewTicketCategoryHint,
     handleQuickTicketStatusChange,
     openNewTicketModal,
     closeNewTicketModal,

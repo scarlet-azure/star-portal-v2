@@ -9,7 +9,7 @@ from app.core.database import engine, Base, SessionLocal
 from app.core.security import hash_password
 from app.core.security_middleware import SecurityProtectionMiddleware
 from app.models.models import User, UserRole
-from app.routers import auth, chapters, standards, submissions, admin, public, leaderboard, kpi, project_reports, tickets, notifications, governance
+from app.routers import auth, chapters, standards, submissions, admin, public, leaderboard, kpi, project_reports, tickets, notifications, governance, deadlines_reminder
 
 # ---------------------------------------------------------
 # PATH & STATIC / TEMPLATES SETUP
@@ -91,3 +91,4 @@ app.include_router(project_reports.router, prefix="/project-reports", tags=["Pro
 app.include_router(tickets.router, prefix="/tickets", tags=["Support Tickets"])
 app.include_router(notifications.router, prefix="/notifications", tags=["Notifications"])
 app.include_router(governance.router, prefix="/governance", tags=["Governance & Jury"])
+app.include_router(deadlines_reminder.router)
